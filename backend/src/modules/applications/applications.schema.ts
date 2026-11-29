@@ -24,6 +24,8 @@ const applicationFields = z.object({
   monthlyIncome: z.number().nonnegative().max(100_000_000).optional(),
   employmentStatus: z.string().max(80).optional(),
   employerName: z.string().max(160).optional(),
+  currentState: z.string().trim().min(1).max(100).optional(),
+  currentCity: z.string().trim().min(1).max(100).optional(),
   currentAddress: z.string().trim().min(5).max(400),
   moveInDate: z.coerce.date().optional(),
   occupants: z.number().int().min(1).max(20).default(1),

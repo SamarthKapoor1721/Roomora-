@@ -249,6 +249,7 @@ model Property {
   name         String
   addressLine1 String
   addressLine2 String?
+  screeningRules Json?
   city         String
   state        String?
   postalCode   String?
@@ -373,6 +374,8 @@ model Application {
   monthlyIncome    Float?
   employmentStatus String?
   employerName     String?
+  currentState     String?
+  currentCity      String?
   currentAddress   String?
   moveInDate       DateTime?
   occupants        Int       @default(1)

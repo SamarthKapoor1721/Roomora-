@@ -1,3 +1,4 @@
+import { locationsRoutes } from './modules/locations/locations.routes';
 import { Router } from 'express';
 import { adminRoutes } from './modules/admin/admin.routes';
 import { ownerTenancyRoutes, tenantTenancyRoutes } from './modules/tenancy/tenancy.routes';
@@ -31,6 +32,8 @@ import { usersRoutes } from './modules/users/users.routes';
 import { ownerWarningRoutes, tenantWarningRoutes } from './modules/warnings/warnings.routes';
 
 export const apiRouter = Router();
+
+apiRouter.use('/locations', locationsRoutes);
 
 // Auth & profile
 apiRouter.use('/auth', authRoutes);

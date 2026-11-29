@@ -1,3 +1,4 @@
+import DatePicker from '../../components/DatePicker';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -79,7 +80,7 @@ export default function OwnerApplicationDetail() {
   const elig = data.eligibility;
   const docv = data.docVerification;
   const summary = data.summary;
-  const currentScreening = elig?.scoreLabel === 'Evidence-based criteria match';
+  const currentScreening = ['Evidence-based criteria match', 'Property criteria match'].includes(elig?.scoreLabel);
   const finalised = ['APPROVED', 'REJECTED', 'WITHDRAWN'].includes(data.status);
   const documentsNeedingReview = documents.filter((document) => document.verification !== 'VERIFIED').length;
   const reviewRequired = currentScreening && (elig.recommendation === 'REVIEW' || documentsNeedingReview > 0);
@@ -241,6 +242,7 @@ export default function OwnerApplicationDetail() {
           <dl className="mt-5 grid gap-x-8 gap-y-0 sm:grid-cols-2 lg:grid-cols-3">
             <ReportField label="Legal name" value={data.applicantName ?? data.tenant.fullName} />
             <ReportField label="Date of birth" value={data.dateOfBirth ?? 'Not supplied'} />
+            <ReportField label="Residential city and state" value={[data.currentCity, data.currentState].filter(Boolean).join(', ') || 'Not supplied'} />
             <ReportField label="Current address" value={data.currentAddress ?? 'Not supplied'} />
             <ReportField label="Email" value={data.tenant.email} />
             <ReportField label="Phone" value={data.tenant.phone ?? 'Not supplied'} />
@@ -328,19 +330,19 @@ export default function OwnerApplicationDetail() {
                 <p className="mt-1 text-xs text-ink-500">Approval creates the room assignment and lease.</p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <Field label="Lease start">
-                    <input
+                    <DatePicker
                       className="input"
-                      type="date"
+                      
                       value={lease.startDate}
-                      onChange={(e) => setLease({ ...lease, startDate: e.target.value })}
+                      onChange={(dateValue) => setLease({ ...lease, startDate: dateValue })}
                     />
                   </Field>
                   <Field label="Lease end">
-                    <input
+                    <DatePicker
                       className="input"
-                      type="date"
+                      
                       value={lease.endDate}
-                      onChange={(e) => setLease({ ...lease, endDate: e.target.value })}
+                      onChange={(dateValue) => setLease({ ...lease, endDate: dateValue })}
                     />
                   </Field>
                   <Field label="Rent due day" hint="1–28">

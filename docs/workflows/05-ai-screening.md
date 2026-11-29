@@ -10,14 +10,14 @@ document ID, declared type, MIME type, and applicant details to the AI service.
 PyMuPDF extracts embedded text from up to six pages. Image pages with little or
 no embedded text are transcribed with the configured NVIDIA vision model
 (`NVIDIA_NIM_VISION_MODEL`). The extracted or transcribed text is then sent to
-the language model (`NVIDIA_NIM_MODEL`) for review. Encrypted, oversized, blank,
+the language model (`NVIDIA_NIM_MODEL`) for extraction with a 650-token completion cap. Declared applicant values are compared in code and are left out of this model request. Encrypted, oversized, blank,
 or still unreadable PDFs require manual review. Filenames and upload labels
 never count as proof. Text review cannot establish signatures, visual layout,
 or document authenticity.
 
-The model checks whether the text matches the requested proof type and extracts
+The model assesses the requested proof type and extracts
 identity, address, date of birth, and income fields. The service checks the
-extracted name and evidence against the PDF text, then compares name, address,
+quoted evidence and extracted fields against the PDF text, then compares name, address,
 and date of birth with the information supplied on the application. Missing or
 conflicting details are sent to the owner for manual review.
 Income proofs require a visible name, amount, currency, and income period;
@@ -35,30 +35,22 @@ Documents remain pending/unreadable and require manual review.
 
 ## Evidence-based eligibility
 
-The backend computes a transparent score after document inspection:
+Owners set criteria in **Properties → Edit property** or when adding a property. Each screening uses the current settings and stores the individual contributions and rules with the report.
 
-| Criterion | Maximum points | Evidence |
-| --- | --- | --- |
-| Matching applicant name | 20 | Up to 20 across the three required proofs |
-| Matching residential address | 20 | Address proof agrees with the application |
-| Matching date of birth | 20 | Identity proof agrees with the application |
-| Affordability | 20 | Document income ≥3× rent: 20, ≥2.5×: 16, ≥2×: 12, ≥1.5×: 6, below: 0 |
-| Required proofs | 10 | Valid ID, address, and income proofs |
-| Occupancy | 10 | Requested occupants fit capacity and roommate limit |
-| Family household disclosure | Bonus up to 5, capped at 100 overall | Family or relatives are described, counted as occupants, fit the room, and required proofs passed |
+| Criterion | Available points |
+| --- | ---: |
+| Submitted files against the planned count and required category coverage (lower fraction) | 10 |
+| Fraction of all submitted files that passed content checks | 20 |
+| Name matches across the three required proof types, ignoring case | 10 |
+| Address and date of birth confirmed on their respective proofs | 5 each |
+| Requested occupants fit the room | 5 |
+| Owner requests salaried employment (declared status) | 10 |
+| Verified monthly income meets the owner's configured rent multiple | 20 |
+| Owner requests non-smoking, pet-free, or same/nearby city | 5 each |
 
-Self-reported income earns no affordability points. Employment claims, pets,
-and smoking do not add or subtract points. Any inconsistent proof caps the score
-at 39; incomplete proofs, unconfirmed documents, or unconfirmed applicant
-details cap it at 54. These force `REVIEW`, as does an occupancy mismatch
-(which caps the score at 69).
-Otherwise ≥78 gives `STRONG`, ≥60 `MODERATE`, below `WEAK`; income below twice
-the rent limits the recommendation to `MODERATE`.
-This is an advisory criteria match, never a probability of approval.
-The score uses deterministic rules (`source: RULE_BASED_FALLBACK`) even when the
-underlying document inspection uses NVIDIA AI.
-Family details remain self-reported. The summary describes them and flags unclear
-or conflicting occupancy for the owner to review.
+The score is earned points divided by available points, rounded to the nearest percent. Disabled preferences are excluded. Nearby cities are designated by the owner using state/city pairs. Unverified documents, missing required evidence and excess occupancy flag the application for manual review independently of its score. Saved reports retain the criteria from their screening run.
+
+The backend uses `CSC_API_KEY` for the Indian state and city directory. The browser requests locations through the authenticated Roomora API.
 
 ## Summary and handoff
 
@@ -69,15 +61,10 @@ types. Missing per-file results remain unverified. The receipt is stored in
 `docVerification.extractedFields.submissionReceipt` and shown to both the tenant
 and owner. It is rebuilt on re-screening.
 
-The summary receives these exact counts and starts with a server-generated
-submission description. Counts therefore remain available when AI or document
-inspection falls back or is unavailable; uploading a file never implies that it
-passed verification.
-
-The summary receives document results and evidence-based eligibility warnings.
-It must distinguish self-reported values from document-supported facts and include
-invalid or unavailable proof checks in concerns. The application then moves to
-`OWNER_REVIEW` and notifies the owner. Documents are locked after submission.
+The backend builds the summary directly from the submission receipt and screening
+checks. This saves a model call and keeps the reported counts and score tied to
+the stored results. The application then moves to `OWNER_REVIEW` and notifies the
+owner. Documents are locked after submission.
 
 Older scores are shown as **Needs re-screening**. The owner can use **Re-run AI**
 to refresh a non-finalised application. Finalised applications cannot be re-run.

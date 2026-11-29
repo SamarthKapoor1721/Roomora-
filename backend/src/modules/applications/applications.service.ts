@@ -74,6 +74,8 @@ export const applicationsService = {
         monthlyIncome: (input.monthlyIncome as number) ?? null,
         employmentStatus: (input.employmentStatus as string) ?? null,
         employerName: (input.employerName as string) ?? null,
+        currentState: input.currentState as string | undefined,
+        currentCity: input.currentCity as string | undefined,
         currentAddress: (input.currentAddress as string) ?? null,
         moveInDate: (input.moveInDate as Date) ?? null,
         occupants: (input.occupants as number) ?? 1,
@@ -124,7 +126,33 @@ export const applicationsService = {
         return updated;
       });
     }
-    return prisma.application.update({ where: { id }, data: { ...input, ...(hasFamilyMembers ? {} : { familyDetails: null }) } as never });
+    const updated = await prisma.application.updateMany({
+      where: { id, tenantId, status: { in: ['DOCS_PENDING', 'SUBMITTED'] } },
+      data: { ...input, ...(hasFamilyMembers ? {} : { familyDetails: null }) } as never,
+    });
+    if (!updated.count) throw conflict('Application can no longer be edited');
+    return prisma.application.findUniqueOrThrow({ where: { id } });
+  },
+
+  async remove(tenantId: string, id: string) {
+    const documents = await draftTransaction(async (tx) => {
+      const app = await tx.application.findFirst({ where: { id, tenantId }, include: { documents: true, assignments: true } });
+      if (!app) throw notFound('Application not found');
+      if (app.status === 'UNDER_AI_REVIEW') throw conflict('Wait until screening finishes before deleting this application');
+      if (app.assignments.length || app.status === 'APPROVED') throw conflict('Applications linked to a tenancy cannot be deleted');
+      await tx.notification.deleteMany({ where: { relatedType: 'APPLICATION', relatedId: id } });
+      await tx.warning.deleteMany({ where: { relatedType: 'APPLICATION', relatedId: id } });
+      await tx.application.delete({ where: { id } });
+      return app.documents;
+    });
+    for (const document of documents) {
+      const absolute = path.resolve(env.upload.dir, document.path);
+      const relative = path.relative(env.upload.dir, absolute);
+      if (relative.startsWith('..') || path.isAbsolute(relative)) continue;
+      await fs.promises.unlink(absolute).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') console.error('Failed to delete application file', document.id, error.code);
+      });
+    }
   },
 
   async withdraw(tenantId: string, id: string) {
@@ -379,11 +407,7 @@ export async function runAiScreening(applicationId: string): Promise<void> {
   });
   if (!app) return;
 
-  const providedDocs = app.documents.map((d) => d.type);
   const room = app.room;
-
-  // Leave a small gap between document inspection and the summary call.
-  const gap = () => new Promise((r) => setTimeout(r, 800));
 
   // 1. Document verification (content extraction + applicant consistency)
   const docVerify = await aiClient.verifyDocuments({
@@ -456,11 +480,7 @@ export async function runAiScreening(applicationId: string): Promise<void> {
   }
 
   // 2. Eligibility is calculated only after inspecting actual document content.
-  const eligibility = assessEligibility(
-    { monthlyIncome: app.monthlyIncome ? Number(app.monthlyIncome) : null, occupants: app.occupants, hasFamilyMembers: app.hasFamilyMembers, familyDetails: app.familyDetails },
-    { monthlyRent: Number(room.monthlyRent), capacity: room.capacity, roommatesLimit: room.roommatesLimit },
-    docVerify,
-  );
+  const eligibility = assessEligibility(app, room, docVerify);
   await prisma.eligibilityAssessment.upsert({
     where: { applicationId },
     create: {
@@ -487,48 +507,24 @@ export async function runAiScreening(applicationId: string): Promise<void> {
       model: eligibility.model,
     },
   });
-  await gap();
 
-  // 3. Application summary
-  const summary = await aiClient.summarizeApplication({
-    applicant: {
-      fullName: app.applicantName ?? app.tenant.fullName,
-      dateOfBirth: app.dateOfBirth,
-      currentAddress: app.currentAddress,
-      email: app.tenant.email,
-      monthlyIncome: app.monthlyIncome ? Number(app.monthlyIncome) : null,
-      employmentStatus: app.employmentStatus,
-      employerName: app.employerName,
-      occupants: app.occupants,
-      hasFamilyMembers: app.hasFamilyMembers,
-      familyDetails: app.familyDetails,
-      hasPets: app.hasPets,
-      smoker: app.smoker,
-      notes: app.notes,
-    },
-    room: { name: room.name, monthlyRent: Number(room.monthlyRent) },
-    eligibility: { score: eligibility.score, recommendation: eligibility.recommendation, warnings: eligibility.warnings },
-    documents: { submittedCount: submissionReceipt.fileCount, submissionReceipt, uploaded: providedDocs, missing: eligibility.missingRequirements, overallStatus: docVerify.overallStatus, results: docVerify.documentResults },
-  });
-
-  const countedSummary = `${submissionReceipt.description} ${summary.summary}`;
+  // The review already contains the evidence. Build the summary without another model call.
+  const summary = {
+    source: 'RULE_BASED_FALLBACK' as const,
+    summary: [
+      submissionReceipt.description,
+      `The application matched ${eligibility.score}% of the screening criteria.`,
+      eligibility.recommendation === 'REVIEW' ? 'The application needs manual review.' : 'The decision is with the property owner.',
+      app.hasFamilyMembers ? `The applicant reports ${app.occupants} occupants including family or relatives.` : '',
+    ].filter(Boolean).join(' '),
+    highlights: eligibility.reasons,
+    concerns: eligibility.warnings,
+    model: null,
+  };
   await prisma.applicationSummary.upsert({
     where: { applicationId },
-    create: {
-      applicationId,
-      source: summary.source,
-      summary: countedSummary,
-      highlights: summary.highlights,
-      concerns: summary.concerns,
-      model: summary.model,
-    },
-    update: {
-      source: summary.source,
-      summary: countedSummary,
-      highlights: summary.highlights,
-      concerns: summary.concerns,
-      model: summary.model,
-    },
+    create: { applicationId, ...summary },
+    update: summary,
   });
 
   // Hand off to the owner. AI results are advisory; owner decides.

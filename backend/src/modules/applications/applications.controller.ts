@@ -17,6 +17,11 @@ export const applicationsController = {
     ok(res, await applicationsService.updateDraft(req.user!.id, req.params.id, req.body));
   }),
 
+  remove: asyncHandler(async (req: Request, res: Response) => {
+    await applicationsService.remove(req.user!.id, req.params.id);
+    ok(res, { deleted: true });
+  }),
+
   withdraw: asyncHandler(async (req: Request, res: Response) => {
     const app = await applicationsService.withdraw(req.user!.id, req.params.id);
     await audit({ action: 'application.withdraw', entityType: 'Application', entityId: app.id, req });

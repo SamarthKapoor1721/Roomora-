@@ -1,3 +1,4 @@
+import DatePicker from '../../components/DatePicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiErrorMessage, openPrivateFile } from '../../lib/api';
@@ -200,7 +201,7 @@ function CleaningForm({
         </div>
         <div>
           <label className="label">Scheduled for</label>
-          <input className="input" type="date" value={f.scheduledFor} onChange={(e) => setF({ ...f, scheduledFor: e.target.value })} />
+          <DatePicker className="input"  value={f.scheduledFor} onChange={(dateValue) => setF({ ...f, scheduledFor: dateValue })} />
         </div>
         <div>
           <label className="label">Priority</label>

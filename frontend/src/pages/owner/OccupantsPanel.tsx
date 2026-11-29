@@ -1,3 +1,4 @@
+import DatePicker from '../../components/DatePicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiErrorMessage } from '../../lib/api';
@@ -277,19 +278,19 @@ function AddPersonForm({ room, onDone }: { room: RoomBrief; onDone: () => void }
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Lease start">
-          <input
+          <DatePicker
             className="input"
-            type="date"
+            
             value={lease.startDate}
-            onChange={(e) => setLease({ ...lease, startDate: e.target.value })}
+            onChange={(dateValue) => setLease({ ...lease, startDate: dateValue })}
           />
         </Field>
         <Field label="Lease end">
-          <input
+          <DatePicker
             className="input"
-            type="date"
+            
             value={lease.endDate}
-            onChange={(e) => setLease({ ...lease, endDate: e.target.value })}
+            onChange={(dateValue) => setLease({ ...lease, endDate: dateValue })}
           />
         </Field>
         <Field label="Rent due day" hint="1–28">
@@ -390,19 +391,19 @@ function ShiftModal({
               </Field>
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Start">
-                  <input
+                  <DatePicker
                     className="input"
-                    type="date"
+                    
                     value={lease.startDate}
-                    onChange={(e) => setLease({ ...lease, startDate: e.target.value })}
+                    onChange={(dateValue) => setLease({ ...lease, startDate: dateValue })}
                   />
                 </Field>
                 <Field label="End">
-                  <input
+                  <DatePicker
                     className="input"
-                    type="date"
+                    
                     value={lease.endDate}
-                    onChange={(e) => setLease({ ...lease, endDate: e.target.value })}
+                    onChange={(dateValue) => setLease({ ...lease, endDate: dateValue })}
                   />
                 </Field>
                 <Field label="Due day">

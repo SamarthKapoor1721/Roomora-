@@ -1,3 +1,5 @@
+import { LocationFields } from '../../components/LocationFields';
+import { ScreeningRules, emptyRules } from '../../components/ScreeningRules';
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiErrorMessage, assetUrl } from '../../lib/api';
@@ -376,7 +378,7 @@ export default function OwnerProperties() {
 }
 
 function PropertyForm({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ name: '', addressLine1: '', city: '', foodEnabled: false, foodCharge: 0 });
+  const [f, setF] = useState({ name: '', addressLine1: '', city: '', state: '', screeningRules: emptyRules, foodEnabled: false, foodCharge: 0 });
   const [images, setImages] = useState<File[]>([]);
   const m = useMutation({
     mutationFn: async () => {
@@ -400,8 +402,9 @@ function PropertyForm({ onDone }: { onDone: () => void }) {
       <div className="grid gap-3 md:grid-cols-3">
         <input className="input" placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
         <input className="input" placeholder="Address" value={f.addressLine1} onChange={(e) => setF({ ...f, addressLine1: e.target.value })} required />
-        <input className="input" placeholder="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} required />
       </div>
+      <LocationFields required value={f} onChange={place => setF({ ...f, ...place })} />
+      <ScreeningRules value={f.screeningRules} onChange={screeningRules => setF({ ...f, screeningRules })} />
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.foodEnabled} onChange={(e) => setF({ ...f, foodEnabled: e.target.checked })} />
         Enable food for this property

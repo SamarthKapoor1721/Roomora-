@@ -28,6 +28,7 @@ tenantApplicationRoutes.patch(
   validate({ params: idParam, body: updateApplicationSchema }),
   applicationsController.updateDraft,
 );
+tenantApplicationRoutes.delete('/:id', validate({ params: idParam }), applicationsController.remove);
 tenantApplicationRoutes.post('/:id/withdraw', validate({ params: idParam }), applicationsController.withdraw);
 tenantApplicationRoutes.post(
   '/:id/documents',

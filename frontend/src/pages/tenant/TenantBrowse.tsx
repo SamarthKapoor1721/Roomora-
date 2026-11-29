@@ -1,3 +1,5 @@
+import { LocationFields } from '../../components/LocationFields';
+import DatePicker from '../../components/DatePicker';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -205,25 +207,25 @@ function PhotoViewer({ title, images, onClose }: { title: string; images: Img[];
   </ModalOverlay>;
 }
 
-function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => void; onApplied: (id: string) => void }) {
+export function ApplyModal({ room, onClose, onApplied, application }: { room: Room; onClose: () => void; onApplied: (id: string) => void; application?: any }) {
   const { user } = useAuth();
   const [f, setF] = useState({
-    applicantName: user?.fullName ?? '',
-    dateOfBirth: '',
-    monthlyIncome: 0,
-    employmentStatus: '',
-    employerName: '',
-    currentAddress: '',
-    occupants: 1,
-    hasFamilyMembers: false,
-    familyDetails: '',
-    hasPets: false,
-    smoker: false,
-    notes: '',
-    foodOptIn: false,
+    applicantName: application?.applicantName ?? user?.fullName ?? '',
+    dateOfBirth: application?.dateOfBirth ?? '',
+    monthlyIncome: application?.monthlyIncome ?? 0,
+    employmentStatus: application?.employmentStatus ?? '',
+    employerName: application?.employerName ?? '',
+    currentAddress: application?.currentAddress ?? '', currentState: application?.currentState ?? '', currentCity: application?.currentCity ?? '',
+    occupants: application?.occupants ?? 1,
+    hasFamilyMembers: application?.hasFamilyMembers ?? false,
+    familyDetails: application?.familyDetails ?? '',
+    hasPets: application?.hasPets ?? false,
+    smoker: application?.smoker ?? false,
+    notes: application?.notes ?? '',
+    foodOptIn: application?.foodOptIn ?? false,
   });
   const m = useMutation({
-    mutationFn: async () => (await api.post('/tenant/applications', { roomId: room.id, ...f })).data.data,
+    mutationFn: async () => (await (application ? api.patch(`/tenant/applications/${application.id}`, f) : api.post('/tenant/applications', { roomId: room.id, ...f }))).data.data,
     onSuccess: (d) => onApplied(d.id),
   });
 
@@ -238,7 +240,7 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
       >
         <div className="hairline flex items-start justify-between p-5">
           <div>
-            <h2 id="apply-room-title" className="font-display text-lg font-semibold text-ink-900">Apply for this room</h2>
+            <h2 id="apply-room-title" className="font-display text-lg font-semibold text-ink-900">{application ? 'Edit application' : 'Apply for this room'}</h2>
             <p className="mt-0.5 text-sm text-ink-500">
               {room.property.name} · {room.name}
             </p>
@@ -249,7 +251,7 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
         </div>
 
         <div className="space-y-4 p-5">
-          {roomPhotos(room).length > 0 && (
+          {!application && roomPhotos(room).length > 0 && (
             <ImageGallery images={roomPhotos(room)} size="lg" />
           )}
           <p className="text-xs text-ink-500">
@@ -265,7 +267,7 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
                 <input className="input" autoComplete="name" value={f.applicantName} onChange={(e) => setF({ ...f, applicantName: e.target.value })} minLength={2} maxLength={120} required />
               </Field>
               <Field label="Date of birth">
-                <input className="input" type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={f.dateOfBirth} onChange={(e) => setF({ ...f, dateOfBirth: e.target.value })} required />
+                <DatePicker className="input"  autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={f.dateOfBirth} onChange={(dateValue) => setF({ ...f, dateOfBirth: dateValue })} required />
               </Field>
             </div>
             <div className="mt-4">
@@ -273,6 +275,8 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
                 <input className="input" autoComplete="street-address" value={f.currentAddress} onChange={(e) => setF({ ...f, currentAddress: e.target.value })} minLength={5} maxLength={400} required />
               </Field>
             </div>
+            <div className="mt-4"><LocationFields required value={{ state: f.currentState, city: f.currentCity }}
+              onChange={place => setF({ ...f, currentState: place.state, currentCity: place.city })} /></div>
           </div>
 
           <Field label="Monthly income (₹)">
@@ -285,12 +289,23 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Employment status">
-              <input
+              <select
                 className="input"
-                placeholder="e.g. Salaried full-time"
                 value={f.employmentStatus}
                 onChange={(e) => setF({ ...f, employmentStatus: e.target.value })}
-              />
+              >
+                <option value="">Select employment status</option>
+                <option value="Salaried full-time">Salaried — full-time</option>
+                <option value="Salaried part-time">Salaried — part-time</option>
+                <option value="Self-employed">Self-employed</option>
+                <option value="Business owner">Business owner</option>
+                <option value="Freelancer">Freelancer</option>
+                <option value="Contract worker">Contract worker</option>
+                <option value="Student">Student</option>
+                <option value="Retired">Retired</option>
+                <option value="Unemployed">Currently unemployed</option>
+                <option value="Other">Other</option>
+              </select>
             </Field>
             <Field label="Employer name">
               <input
@@ -334,7 +349,7 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
               <input type="checkbox" checked={f.smoker} onChange={(e) => setF({ ...f, smoker: e.target.checked })} /> Smoker
             </label>
           </div>
-          {room.food.foodEnabled && (
+          {room.food?.foodEnabled && (
             <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm text-ink-700">
               <input
                 type="checkbox"
@@ -360,7 +375,7 @@ function ApplyModal({ room, onClose, onApplied }: { room: Room; onClose: () => v
             Cancel
           </button>
           <button className="btn-primary" disabled={m.isPending}>
-            {m.isPending ? 'Submitting…' : 'Submit application'}
+            {m.isPending ? 'Saving…' : application ? 'Save changes' : 'Submit application'}
           </button>
         </div>
       </form>

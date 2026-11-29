@@ -1,3 +1,4 @@
+import StarBorder from '../components/StarBorder';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiErrorMessage, warmApi } from '../lib/api';
@@ -83,12 +84,11 @@ export default function Login() {
 
       <section className="login-access" aria-label="Sign in">
         <div className="login-access-top"><span>ROOMORA&nbsp; / &nbsp;ACCOUNT ACCESS</span></div>
-        <div className="login-card">
+        <div className="login-card login-signin-card">
           <div className="login-card-heading">
             <Link to="/welcome" className="login-card-wordmark">Roomora</Link>
-            <p className="login-eyebrow">Your rental workspace</p>
             <h2>Welcome back<span className="login-heading-dot">.</span></h2>
-            <p className="login-subtitle">Pick up right where you left off.</p>
+            <p className="login-subtitle">Sign in to your Roomora account.</p>
           </div>
 
           <div className="login-role-section">
@@ -101,13 +101,8 @@ export default function Login() {
                 <Icon name="building" size={18} /><span>Property owner</span>
               </button>
             </div>
-            <p className="login-role-hint">Existing accounts keep their assigned workspace. Staff can sign in below with a phone number or worker ID.</p>
+            <p className="login-role-hint">Choose a role only if you’re new to Roomora and continuing with Google.</p>
           </div>
-
-          <Link className="login-new-tenant" to="/register?role=TENANT">
-            <span><strong>New tenant?</strong><small>Create an account to explore properties and rooms.</small></span>
-            <span aria-hidden="true">↗</span>
-          </Link>
 
           {error && <div className="login-error"><ErrorBanner message={error} /></div>}
           {slowConnection && <p className="login-connection-note" role="status">Still connecting to the server. Your sign-in is in progress.</p>}
@@ -119,15 +114,15 @@ export default function Login() {
             <input id="login-email" className="login-input" type="text" autoComplete="username" placeholder="Email, phone or worker ID" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
             <div className="login-password-label flex items-center justify-between gap-3">
               <label className="login-label" htmlFor="login-password">Password</label>
-              <Link className="text-xs font-semibold text-brand-700 hover:underline" to="/forgot-password">Forgot password?</Link>
+              <Link className="login-forgot-link" to="/forgot-password">Forgot password?</Link>
             </div>
             <div className="login-password-wrap">
               <input id="login-password" className="login-input" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} required />
               <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
             </div>
-            <button className="login-submit" disabled={busy}><span>{busy ? 'Signing in…' : 'Sign in to your workspace'}</span><span className="login-submit-arrow" aria-hidden="true">↗</span></button>
+            <StarBorder type="submit" className="login-submit" disabled={busy} color="#d7edc4" trailColor="#83ab78" radius={9} thickness={1.5} glow={0.45}><span>{busy ? 'Signing in…' : 'Sign in to your workspace'}</span><Icon name="arrowRight" size={19} className="login-submit-arrow" /></StarBorder>
           </form>
-          <div className="login-card-footer"><span>New to Roomora?</span><Link to={`/register?role=${selectedRole}`}>Create an account <span aria-hidden="true">↗</span></Link></div>
+          <div className="login-card-footer"><span>New to Roomora?</span><Link to={`/register?role=${selectedRole}`}>Create an account <Icon name="arrowRight" size={14} /></Link></div>
         </div>
         <div className="login-access-bottom"><span>One place for every part of home.</span><span>© Roomora</span></div>
       </section>

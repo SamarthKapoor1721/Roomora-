@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api, apiErrorMessage, openPrivateFile } from '../../lib/api';
+import { ApplyModal } from './TenantBrowse';
 import { Icon } from '../../components/Icon';
 import { Badge, ErrorBanner, Spinner, date } from '../../components/ui';
 import ProofSubmissionSummary from '../../components/ProofSubmissionSummary';
@@ -33,6 +34,7 @@ export default function TenantApplicationDetail() {
   const { id } = useParams();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
   const [docType, setDocType] = useState('ID_PROOF');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState('');
@@ -100,6 +102,7 @@ export default function TenantApplicationDetail() {
   const missing = REQUIRED.filter((r) => !provided.includes(r));
   const canEdit = ['DOCS_PENDING', 'SUBMITTED'].includes(data.status);
   const elig = data.eligibility;
+  const scored = ['Evidence-based criteria match', 'Property criteria match'].includes(elig?.scoreLabel);
   const docv = data.docVerification;
   const documents: ApplicationDocument[] = data.documents;
   const plannedCount = data.plannedProofCount ?? Math.max(REQUIRED.length, provided.length);
@@ -149,6 +152,12 @@ export default function TenantApplicationDetail() {
         </div>
       </header>
 
+      {canEdit && <button className="btn-secondary mt-5" type="button" onClick={() => setEditing(true)}>Edit application details</button>}
+      {editing && canEdit && <ApplyModal room={data.room} application={data} onClose={() => setEditing(false)} onApplied={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ['tenant', 'application', id] }); }} />}
+      {['OWNER_REVIEW', 'AI_COMPLETE'].includes(data.status) && <div className="mt-5">
+        <button type="button" className="btn-danger-quiet" disabled={withdraw.isPending} onClick={() => { if (window.confirm('Withdraw this application? The owner will no longer be able to approve it.')) withdraw.mutate(); }}>Withdraw application</button>
+        {withdraw.error && <ErrorBanner message={apiErrorMessage(withdraw.error)} />}
+      </div>}
       <div className="mt-5 overflow-x-auto rounded-2xl border border-[#e1e8dc] bg-white px-5 py-5 shadow-[0_8px_30px_-22px_rgba(31,56,39,.35)] sm:px-7">
         <ol className="grid min-w-[590px] grid-cols-5 gap-2" aria-label="Application progress">
           {STEPS.map((step, i) => {
@@ -296,10 +305,14 @@ export default function TenantApplicationDetail() {
             {elig && (
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-display text-2xl font-semibold text-violet-700">{elig.scoreLabel === 'Evidence-based criteria match' ? `${elig.score}%` : 'Needs re-screening'}</span>
-                  <span className="text-xs text-ink-500">{elig.scoreLabel === 'Evidence-based criteria match' ? elig.scoreLabel : 'The owner needs to re-run document screening.'}</span>
+                  <span className="font-display text-2xl font-semibold text-violet-700">{scored ? `${elig.score}%` : 'Needs re-screening'}</span>
+                  <span className="text-xs text-ink-500">{scored ? elig.scoreLabel : 'The owner needs to re-run document screening.'}</span>
                 </div>
-                {elig.scoreLabel === 'Evidence-based criteria match' && elig.warnings?.length > 0 && (
+                {elig.scoreLabel === 'Property criteria match' && <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer font-semibold">Score breakdown</summary>
+                  <ul className="mt-2 space-y-1">{elig.reasons.map((reason: string) => <li key={reason}>{reason}</li>)}</ul>
+                </details>}
+                {scored && elig.warnings?.length > 0 && (
                   <ul className="mt-2 space-y-1 text-sm text-amber-600">
                     {elig.warnings.map((w: string, i: number) => (
                       <li key={i} className="flex gap-1.5">
@@ -311,7 +324,7 @@ export default function TenantApplicationDetail() {
                 )}
               </div>
             )}
-            {docv && elig?.scoreLabel === 'Evidence-based criteria match' && (
+            {docv && scored && (
               <p className="flex flex-wrap items-center gap-2 text-sm text-ink-700">
                 Documents: <Badge>{docv.overallStatus}</Badge>
                 <span className="text-ink-500">{docv.source === 'RULE_BASED_FALLBACK' ? 'Content inspection unavailable; manual review required' : `proof checks passed ${docv.consistencyScore}%`}</span>

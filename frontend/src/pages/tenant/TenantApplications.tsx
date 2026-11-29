@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, apiErrorMessage } from '../../lib/api';
-import { Badge, EmptyState, ErrorBanner, PageHeader, Skeleton, date } from '../../components/ui';
+import { Badge, ConfirmDialog, EmptyState, ErrorBanner, PageHeader, Skeleton, date } from '../../components/ui';
 
 interface AppRow {
   id: string;
@@ -13,6 +14,9 @@ interface AppRow {
 }
 
 export default function TenantApplications() {
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<AppRow | null>(null);
+  const remove = useMutation({ mutationFn: (id: string) => api.delete(`/tenant/applications/${id}`), onSuccess: async () => { setSelected(null); await qc.invalidateQueries({ queryKey: ['tenant', 'applications'] }); } });
   const { data, isLoading, error } = useQuery({
     queryKey: ['tenant', 'applications'],
     queryFn: async () => (await api.get('/tenant/applications')).data.data as AppRow[],
@@ -41,11 +45,11 @@ export default function TenantApplications() {
       ) : (
         <div className="space-y-2.5">
           {data?.map((a) => (
+            <div key={a.id} className="flex items-center gap-2">
             <Link
               data-tour="tenant-application"
-              key={a.id}
               to={`/tenant/applications/${a.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-card transition-shadow hover:shadow-pop"
+              className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-card transition-shadow hover:shadow-pop"
             >
               <div>
                 <p className="text-sm font-semibold text-ink-900">
@@ -64,9 +68,12 @@ export default function TenantApplications() {
                 <Badge>{a.status}</Badge>
               </div>
             </Link>
+            <button type="button" className="btn-danger-quiet btn-sm" onClick={() => { remove.reset(); setSelected(a); }} aria-label={`Delete application for ${a.room.property.name}, ${a.room.name}`}>Delete</button>
+            </div>
           ))}
         </div>
       )}
+      <ConfirmDialog open={!!selected} title="Delete this application?" message="This permanently deletes the application, its screening results and uploaded documents for you and the property owner. This cannot be undone." confirmLabel="Yes, delete" busy={remove.isPending} error={remove.error ? apiErrorMessage(remove.error) : null} onConfirm={() => { if (selected) remove.mutate(selected.id); }} onCancel={() => { if (!remove.isPending) setSelected(null); }} />
     </div>
   );
 }

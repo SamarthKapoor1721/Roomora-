@@ -73,16 +73,17 @@ def eligibility(req: EligibilityRequest) -> EligibilityResponse:
         else:
             warnings.append(f"Missing required documents: {', '.join(missing)}.")
 
-    emp = (req.applicant.employmentStatus or "").lower()
-    if any(k in emp for k in ("employ", "salaried", "full-time", "full time", "permanent")):
-        score += 15
-        reasons.append("Applicant reports stable employment.")
+    emp = (req.applicant.employmentStatus or "").lower().strip()
+    # Check non-employment and independent work before the legacy "employ" match.
+    if any(k in emp for k in ("student", "unemployed", "not employed", "retired", "between jobs")):
+        score += 4
+        warnings.append(f"Employment status '{req.applicant.employmentStatus}' may need supporting income details.")
     elif any(k in emp for k in ("self-employ", "self employ", "business", "freelance", "contract")):
         score += 10
         reasons.append("Applicant reports self-employment / contract work.")
-    elif any(k in emp for k in ("student", "unemployed", "retired", "between jobs")):
-        score += 4
-        warnings.append(f"Employment status '{req.applicant.employmentStatus}' may need a guarantor.")
+    elif any(k in emp for k in ("employed", "salaried", "full-time", "full time", "part-time", "part time", "permanent")):
+        score += 15
+        reasons.append("Applicant reports salaried employment.")
     else:
         score += 6
 

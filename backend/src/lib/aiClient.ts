@@ -296,7 +296,10 @@ function localEligibilityFallback(payload: EligibilityRequest): EligibilityRespo
     score -= Math.min(20, missing.length * 7);
   }
 
-  if (payload.applicant.employmentStatus?.toLowerCase().includes('employ')) {
+  const employment = (payload.applicant.employmentStatus ?? '').toLowerCase().trim();
+  const notEmployed = /\b(unemployed|not employed|between jobs|student|retired)\b/.test(employment);
+  const independentWork = /\b(self[- ]employed|business|freelanc\w*|contract\w*)\b/.test(employment);
+  if (!notEmployed && (independentWork || /\b(employed|salaried|full[- ]time|part[- ]time|permanent)\b/.test(employment))) {
     score += 8;
     reasons.push('Applicant reports being employed.');
   }

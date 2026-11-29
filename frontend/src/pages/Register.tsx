@@ -1,3 +1,4 @@
+import StarBorder from '../components/StarBorder';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiErrorMessage, warmApi } from '../lib/api';
@@ -78,7 +79,7 @@ export default function Register() {
       </section>
 
       <section className="login-access" aria-label="Create an account">
-        <div className="register-topbar"><Link to="/welcome"><span aria-hidden="true">←</span>Back to Roomora</Link><Link to="/login">Sign in <span aria-hidden="true">↗</span></Link></div>
+        <div className="register-topbar"><Link to="/welcome"><span aria-hidden="true">←</span>Back to Roomora</Link><Link to="/login">Sign in <Icon name="arrowRight" size={14} /></Link></div>
         <div className="login-card register-card">
           <div className="login-card-heading">
             <Link to="/welcome" className="login-card-wordmark">Roomora</Link>
@@ -115,9 +116,9 @@ export default function Register() {
                 { label: 'A number', valid: /[0-9]/.test(form.password) },
               ].map((rule) => <span key={rule.label} className={rule.valid ? 'is-met' : ''}><Icon name="check" size={12} /><span>{rule.label}<span className="sr-only">{rule.valid ? ': met' : ': required'}</span></span></span>)}
             </div>
-            <button className="login-submit" disabled={busy}><span>{busy ? 'Creating your account…' : 'Create your account'}</span><span className="login-submit-arrow" aria-hidden="true">↗</span></button>
+            <StarBorder type="submit" className="login-submit" disabled={busy} color="#d7edc4" trailColor="#83ab78" radius={9} thickness={1.5} glow={0.45}><span>{busy ? 'Creating your account…' : 'Create your account'}</span><Icon name="arrowRight" size={19} className="login-submit-arrow" /></StarBorder>
           </form>
-          <div className="login-card-footer"><span>Already at home here?</span><Link to={`/login?role=${form.role}`}>Sign in <span aria-hidden="true">↗</span></Link></div>
+          <div className="login-card-footer"><span>Already at home here?</span><Link to={`/login?role=${form.role}`}>Sign in <Icon name="arrowRight" size={14} /></Link></div>
         </div>
         <p className="register-staff-note">Staff accounts are created by property owners.</p>
       </section>
