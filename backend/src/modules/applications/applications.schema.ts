@@ -12,6 +12,7 @@ export const DOCUMENT_TYPES = [
 
 /** Documents an applicant is expected to provide for a standard application. */
 export const REQUIRED_DOCUMENTS = ['ID_PROOF', 'ADDRESS_PROOF', 'INCOME_PROOF'] as const;
+export const MAX_PROOF_COUNT = 10;
 
 const applicationFields = z.object({
   roomId: z.string().min(1),
@@ -32,6 +33,7 @@ const applicationFields = z.object({
   smoker: z.boolean().default(false),
   notes: z.string().max(2000).optional(),
   foodOptIn: z.boolean().default(false),
+  plannedProofCount: z.number().int().min(REQUIRED_DOCUMENTS.length).max(MAX_PROOF_COUNT).optional(),
 });
 
 export const applySchema = applicationFields.superRefine((input, ctx) => {

@@ -82,6 +82,18 @@ Audit: `application.create`.
 
 ## Step 3 — Upload documents `[TENANT]`
 
+The tenant chooses a total of **3–10 proof files** in the application’s document
+panel. `PATCH /tenant/applications/:id` accepts `{ "plannedProofCount": 4 }` while
+it is a draft. New applications default to three. The chosen total is saved on
+the application, survives refresh, and cannot be lowered below the files already
+uploaded. Include at least one PDF each for identity, address and income; extra
+files may support the same category or another supporting-document type.
+
+The file picker accepts multiple PDFs for the selected type. Each file uses the
+upload route below. Successful files are removed from the selection; a failed
+file and unattempted files remain selected for retry. Uploads, removals and
+screening submission serialize changes on the application to preserve its count.
+
 `POST /tenant/applications/:id/documents` — `multipart/form-data`
 
 | Field | Value |
@@ -93,8 +105,9 @@ Upload security (`middleware/upload.ts`): PDF MIME, `.pdf` extension and file he
 checks, size cap, random stored filename, client filename checked for `..` / `/`. Stored under
 `uploads/application-documents/`, served read-only from `/uploads/<path>`.
 
-Guards: cannot add documents once the application is finalised (`APPROVED` /
-`REJECTED` / `WITHDRAWN`) — the just-uploaded file is deleted and `409` returned.
+Guards: uploads are allowed only in `DOCS_PENDING` or `SUBMITTED`, and only up to
+the selected file count (ten for legacy drafts with no saved count). Rejected
+uploads are removed from storage. Documents are locked once screening starts.
 
 `DELETE /tenant/applications/:id/documents/:docId` — allowed only **before** screening
 starts (blocked once status is `UNDER_AI_REVIEW` or later).
@@ -107,6 +120,8 @@ Each document starts `verification = PENDING`; AI screening may move it to
 `POST /tenant/applications/:id/submit`
 
 Preconditions (`submitForScreening`):
+
+- The number of uploaded PDFs must reach `plannedProofCount` (three for legacy applications without a saved count).
 
 | Check | Result |
 | --- | --- |

@@ -167,6 +167,8 @@ model User {
   id           String     @id @default(cuid()) @map("_id")
   email        String     @unique
   passwordHash String?
+  passwordResetHash String?
+  passwordResetExpiresAt DateTime?
   googleId     String?
   fullName     String
   phone        String?
@@ -380,6 +382,7 @@ model Application {
   smoker           Boolean   @default(false)
   notes            String?
   foodOptIn        Boolean   @default(false)
+  plannedProofCount Int?
 
   submittedAt    DateTime?
   decidedAt      DateTime?

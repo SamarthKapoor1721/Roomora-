@@ -117,7 +117,10 @@ export default function Login() {
           <form onSubmit={submit} className="login-form">
             <label className="login-label" htmlFor="login-email">Email, staff phone or worker ID</label>
             <input id="login-email" className="login-input" type="text" autoComplete="username" placeholder="Email, phone or worker ID" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
-            <label className="login-label login-password-label" htmlFor="login-password">Password</label>
+            <div className="login-password-label flex items-center justify-between gap-3">
+              <label className="login-label" htmlFor="login-password">Password</label>
+              <Link className="text-xs font-semibold text-brand-700 hover:underline" to="/forgot-password">Forgot password?</Link>
+            </div>
             <div className="login-password-wrap">
               <input id="login-password" className="login-input" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} required />
               <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>

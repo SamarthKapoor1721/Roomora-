@@ -1,3 +1,4 @@
+import { passwordRecoveryRoutes } from './passwordRecovery';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { authLimiter } from '../../middleware/rateLimit';
@@ -13,6 +14,7 @@ import {
 } from './auth.schema';
 
 export const authRoutes = Router();
+authRoutes.use(passwordRecoveryRoutes);
 
 authRoutes.post('/register', authLimiter, validate({ body: registerSchema }), authController.register);
 authRoutes.post('/login', authLimiter, validate({ body: loginSchema }), authController.login);

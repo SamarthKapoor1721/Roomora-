@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, apiErrorMessage, openPrivateFile } from '../../lib/api';
 import { Icon } from '../../components/Icon';
+import ProofSubmissionSummary from '../../components/ProofSubmissionSummary';
 import { ErrorBanner, Field, NumberInput, Spinner, date, money } from '../../components/ui';
 
 type ReviewDocument = {
@@ -176,6 +177,7 @@ export default function OwnerApplicationDetail() {
           </div>
           <p className="mt-2 text-sm text-ink-500">The assessment compares extracted PDF text with the details supplied in the application.</p>
 
+          {docv && <div className="mt-5"><ProofSubmissionSummary documents={documents} receipt={docv.extractedFields?.submissionReceipt} /></div>}
           <div className="mt-5 overflow-x-auto border-y border-slate-200">
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead>

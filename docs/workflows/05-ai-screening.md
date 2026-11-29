@@ -62,6 +62,18 @@ or conflicting occupancy for the owner to review.
 
 ## Summary and handoff
 
+The result includes a submission receipt with the actual file count, category
+count, counts by document type, files that passed proof checks and files needing
+manual review. It counts uploaded files rather than PDF pages or distinct proof
+types. Missing per-file results remain unverified. The receipt is stored in
+`docVerification.extractedFields.submissionReceipt` and shown to both the tenant
+and owner. It is rebuilt on re-screening.
+
+The summary receives these exact counts and starts with a server-generated
+submission description. Counts therefore remain available when AI or document
+inspection falls back or is unavailable; uploading a file never implies that it
+passed verification.
+
 The summary receives document results and evidence-based eligibility warnings.
 It must distinguish self-reported values from document-supported facts and include
 invalid or unavailable proof checks in concerns. The application then moves to

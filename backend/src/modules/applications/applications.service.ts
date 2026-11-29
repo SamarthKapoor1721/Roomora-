@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { env } from '../../config/env';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { ownerApplicationOrThrow } from '../../lib/access';
 import { aiClient } from '../../lib/aiClient';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
@@ -10,7 +10,8 @@ import { parsePage } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import { effectiveFood } from '../rooms/rooms.service';
 import { assignmentsService } from '../assignments/assignments.service';
-import { REQUIRED_DOCUMENTS } from './applications.schema';
+import { MAX_PROOF_COUNT, REQUIRED_DOCUMENTS } from './applications.schema';
+import { proofSubmissionReceipt } from './proofSubmission';
 import { assessEligibility } from './screening';
 
 const ACTIVE_STATUSES: Prisma.ApplicationWhereInput['status'][] = [
@@ -20,6 +21,16 @@ const ACTIVE_STATUSES: Prisma.ApplicationWhereInput['status'][] = [
   'AI_COMPLETE',
   'OWNER_REVIEW',
 ];
+
+async function draftTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  try { return await prisma.$transaction(work); }
+  catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      throw conflict('The application changed in another request. Refresh and try again.');
+    }
+    throw error;
+  }
+}
 
 export const applicationsService = {
   // ---------- Tenant actions ----------
@@ -72,6 +83,7 @@ export const applicationsService = {
         smoker: Boolean(input.smoker),
         notes: (input.notes as string) ?? null,
         foodOptIn,
+        plannedProofCount: (input.plannedProofCount as number | undefined) ?? REQUIRED_DOCUMENTS.length,
         submittedAt: new Date(),
       },
     });
@@ -100,6 +112,18 @@ export const applicationsService = {
       throw badRequest('Describe the family members moving in and include them in the occupant count');
     }
     if (!hasFamilyMembers && input.familyDetails) throw badRequest('Select the family members checkbox to add these details');
+    if (typeof input.plannedProofCount === 'number') {
+      const plannedProofCount = input.plannedProofCount;
+      return draftTransaction(async (tx) => {
+        const current = await tx.application.findUnique({ where: { id } });
+        if (!current || current.tenantId !== tenantId) throw notFound('Application not found');
+        if (!['DOCS_PENDING', 'SUBMITTED'].includes(current.status)) throw conflict('Application can no longer be edited');
+        const updated = await tx.application.update({ where: { id }, data: { ...input, ...(hasFamilyMembers ? {} : { familyDetails: null }) } as never });
+        const uploaded = await tx.applicationDocument.count({ where: { applicationId: id } });
+        if (plannedProofCount < uploaded) throw badRequest('The proof count cannot be lower than the files already uploaded. Remove extra files first.');
+        return updated;
+      });
+    }
     return prisma.application.update({ where: { id }, data: { ...input, ...(hasFamilyMembers ? {} : { familyDetails: null }) } as never });
   },
 
@@ -118,12 +142,6 @@ export const applicationsService = {
     type: string,
     relPath: string,
   ) {
-    const app = await this.tenantAppOrThrow(tenantId, id);
-    if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) {
-      // clean up the just-uploaded file
-      fs.promises.unlink(file.path).catch(() => undefined);
-      throw conflict('Documents are locked once screening has started');
-    }
     try {
       const handle = await fs.promises.open(file.path, 'r');
       try {
@@ -132,53 +150,57 @@ export const applicationsService = {
         if (file.mimetype !== 'application/pdf' || bytesRead !== 5 || header.toString() !== '%PDF-') {
           throw badRequest('Application documents must contain a valid PDF file');
         }
-      } finally {
-        await handle.close();
-      }
+      } finally { await handle.close(); }
+      return await prisma.$transaction(async (tx) => {
+        const app = await tx.application.findUnique({ where: { id } });
+        if (!app) throw notFound('Application not found');
+        if (app.tenantId !== tenantId) throw forbidden('This is not your application');
+        if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) throw conflict('Documents are locked once screening has started');
+        // Serialize uploads on the application so parallel requests cannot exceed its count.
+        await tx.application.update({ where: { id }, data: { updatedAt: new Date() } });
+        const count = await tx.applicationDocument.count({ where: { applicationId: id } });
+        const limit = app.plannedProofCount ?? MAX_PROOF_COUNT;
+        if (count >= limit) throw badRequest(`You have uploaded ${count} proofs. Increase your proof count before adding more.`);
+        return tx.applicationDocument.create({ data: {
+          applicationId: id, type: type as never, originalName: file.originalname,
+          storedName: file.filename, mimeType: file.mimetype, sizeBytes: file.size, path: relPath,
+        } });
+      });
     } catch (error) {
       await fs.promises.unlink(file.path).catch(() => undefined);
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw conflict('Another upload is in progress. Please retry this file.');
+      }
       throw error;
     }
-    return prisma.applicationDocument.create({
-      data: {
-        applicationId: id,
-        type: type as never,
-        originalName: file.originalname,
-        storedName: file.filename,
-        mimeType: file.mimetype,
-        sizeBytes: file.size,
-        path: relPath,
-      },
-    });
   },
 
   async removeDocument(tenantId: string, id: string, docId: string) {
-    const app = await this.tenantAppOrThrow(tenantId, id);
-    if (['UNDER_AI_REVIEW', 'AI_COMPLETE', 'OWNER_REVIEW', 'APPROVED', 'REJECTED'].includes(app.status)) {
-      throw conflict('Documents are locked once screening has started');
-    }
-    const doc = await prisma.applicationDocument.findFirst({ where: { id: docId, applicationId: id } });
-    if (!doc) throw notFound('Document not found');
-    await prisma.applicationDocument.delete({ where: { id: docId } });
+    return draftTransaction(async (tx) => {
+      const app = await tx.application.findUnique({ where: { id } });
+      if (!app || app.tenantId !== tenantId) throw notFound('Application not found');
+      if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) throw conflict('Documents are locked once screening has started');
+      await tx.application.update({ where: { id }, data: { updatedAt: new Date() } });
+      const doc = await tx.applicationDocument.findFirst({ where: { id: docId, applicationId: id } });
+      if (!doc) throw notFound('Document not found');
+      await tx.applicationDocument.delete({ where: { id: docId } });
+    });
   },
 
   /** Tenant submits for AI screening once documents are uploaded. */
   async submitForScreening(tenantId: string, id: string) {
-    const app = await prisma.application.findFirst({
-      where: { id, tenantId },
-      include: { documents: true, room: { include: { property: true } } },
+    await draftTransaction(async (tx) => {
+      const app = await tx.application.findFirst({ where: { id, tenantId }, include: { documents: true } });
+      if (!app) throw notFound('Application not found');
+      if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) throw conflict(`Application cannot be screened from status ${app.status}`);
+      const submittedCount = app.documents.filter((d) => d.mimeType === 'application/pdf').length;
+      const plannedCount = app.plannedProofCount ?? REQUIRED_DOCUMENTS.length;
+      if (submittedCount < plannedCount) throw badRequest(`You chose ${plannedCount} proofs but uploaded ${submittedCount}. Upload the remaining files or change your proof count.`);
+      const providedTypes = new Set(app.documents.filter((d) => d.mimeType === 'application/pdf').map((d) => d.type));
+      const missing = REQUIRED_DOCUMENTS.filter((r) => !providedTypes.has(r as never));
+      if (missing.length > 0) throw badRequest(`Upload all required documents before screening. Missing: ${missing.join(', ')}`);
+      await tx.application.update({ where: { id }, data: { status: 'UNDER_AI_REVIEW' } });
     });
-    if (!app) throw notFound('Application not found');
-    if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) {
-      throw conflict(`Application cannot be screened from status ${app.status}`);
-    }
-    const providedTypes = new Set(app.documents.filter((d) => d.mimeType === 'application/pdf').map((d) => d.type));
-    const missing = REQUIRED_DOCUMENTS.filter((r) => !providedTypes.has(r as never));
-    if (missing.length > 0) {
-      throw badRequest(`Upload all required documents before screening. Missing: ${missing.join(', ')}`);
-    }
-
-    await prisma.application.update({ where: { id }, data: { status: 'UNDER_AI_REVIEW' } });
 
     // Run AI screening (eligibility + doc verification + summary). Non-blocking
     // for the request would need a queue; here we await but each call has its
@@ -388,6 +410,8 @@ export async function runAiScreening(applicationId: string): Promise<void> {
     requiredDocuments: [...REQUIRED_DOCUMENTS],
   });
 
+  const submissionReceipt = proofSubmissionReceipt(app.documents, docVerify.documentResults ?? []);
+  const extractedFields = { ...docVerify.extractedFields, submissionReceipt };
   await prisma.docVerificationResult.upsert({
     where: { applicationId },
     create: {
@@ -395,7 +419,7 @@ export async function runAiScreening(applicationId: string): Promise<void> {
       source: docVerify.source,
       overallStatus: docVerify.overallStatus,
       consistencyScore: docVerify.consistencyScore,
-      extractedFields: docVerify.extractedFields as never,
+      extractedFields: extractedFields as never,
       inconsistencies: docVerify.inconsistencies,
       missingDocuments: docVerify.missingDocuments,
       notes: docVerify.notes,
@@ -406,7 +430,7 @@ export async function runAiScreening(applicationId: string): Promise<void> {
       source: docVerify.source,
       overallStatus: docVerify.overallStatus,
       consistencyScore: docVerify.consistencyScore,
-      extractedFields: docVerify.extractedFields as never,
+      extractedFields: extractedFields as never,
       inconsistencies: docVerify.inconsistencies,
       missingDocuments: docVerify.missingDocuments,
       notes: docVerify.notes,
@@ -484,22 +508,23 @@ export async function runAiScreening(applicationId: string): Promise<void> {
     },
     room: { name: room.name, monthlyRent: Number(room.monthlyRent) },
     eligibility: { score: eligibility.score, recommendation: eligibility.recommendation, warnings: eligibility.warnings },
-    documents: { uploaded: providedDocs, missing: eligibility.missingRequirements, overallStatus: docVerify.overallStatus, results: docVerify.documentResults },
+    documents: { submittedCount: submissionReceipt.fileCount, submissionReceipt, uploaded: providedDocs, missing: eligibility.missingRequirements, overallStatus: docVerify.overallStatus, results: docVerify.documentResults },
   });
 
+  const countedSummary = `${submissionReceipt.description} ${summary.summary}`;
   await prisma.applicationSummary.upsert({
     where: { applicationId },
     create: {
       applicationId,
       source: summary.source,
-      summary: summary.summary,
+      summary: countedSummary,
       highlights: summary.highlights,
       concerns: summary.concerns,
       model: summary.model,
     },
     update: {
       source: summary.source,
-      summary: summary.summary,
+      summary: countedSummary,
       highlights: summary.highlights,
       concerns: summary.concerns,
       model: summary.model,

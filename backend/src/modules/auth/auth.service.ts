@@ -199,7 +199,7 @@ export const authService = {
     if (!valid) throw unauthorized('Current password is incorrect');
     await prisma.user.update({
       where: { id: userId },
-      data: { passwordHash: await hashPassword(newPassword) },
+      data: { passwordHash: await hashPassword(newPassword), passwordResetHash: null, passwordResetExpiresAt: null },
     });
     // Invalidate all other sessions on password change.
     await prisma.refreshToken.updateMany({

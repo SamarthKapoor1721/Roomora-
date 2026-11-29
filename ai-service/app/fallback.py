@@ -208,8 +208,9 @@ def summarize_application(payload: dict) -> SummaryResponse:
     if a.get("monthlyIncome") and room.get("monthlyRent"):
         r = a["monthlyIncome"] / max(1, room["monthlyRent"])
         highlights.append(f"Income-to-rent ratio: {r:.1f}x")
-    if docs.get("provided"):
-        highlights.append(f"Documents provided: {', '.join(docs['provided'])}")
+    uploaded = docs.get("uploaded", docs.get("provided", []))
+    if uploaded:
+        highlights.append(f"Proof files submitted: {len(uploaded)}")
     if docs.get("missing"):
         concerns.append(f"Missing: {', '.join(docs['missing'])}")
     if a.get("hasPets"):

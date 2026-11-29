@@ -4,6 +4,7 @@ import { Spinner } from './components/ui';
 import { useAuth, type Role } from './lib/auth';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
+import PasswordRecovery from './pages/PasswordRecovery';
 import Register from './pages/Register';
 import PasswordSetup from './pages/PasswordSetup';
 import Account from './pages/Account';
@@ -50,6 +51,8 @@ export default function App() {
     <Routes>
       <Route path="/welcome" element={<Landing />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<PasswordRecovery key="request" />} />
+      <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
       <Route path="/register" element={<Register />} />
       <Route path="/set-password" element={<PasswordSetup />} />
       <Route path="/" element={<HomeRedirect />} />

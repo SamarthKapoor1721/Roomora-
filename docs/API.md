@@ -111,7 +111,7 @@ Answers only from real DB data retrieved by deterministic tools.
 | `GET /tenant/rooms/:id` | one open room |
 | `POST /tenant/applications` | `{ roomId, applicantName, dateOfBirth, currentAddress, monthlyIncome?, employmentStatus?, employerName?, moveInDate?, occupants?, hasPets?, smoker?, notes?, foodOptIn? }` |
 | `GET /tenant/applications` · `GET /tenant/applications/:id` | |
-| `PATCH /tenant/applications/:id` | edit while `DOCS_PENDING` |
+| `PATCH /tenant/applications/:id` | edit while `DOCS_PENDING`; `plannedProofCount` selects 3–10 proof files |
 | `POST /tenant/applications/:id/withdraw` | |
 | `POST /tenant/applications/:id/documents` | multipart PDF `file` + `type` |
 | `DELETE /tenant/applications/:id/documents/:docId` | before screening |

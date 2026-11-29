@@ -61,3 +61,9 @@ If the first API `/health` request after inactivity takes tens of seconds but a 
 After a successful email or Google login, registration, or session restore, the frontend also sends a background request to the public AI `/health` endpoint. The backend wakes its configured AI service on startup, `/health`, sign-in attempts, and authenticated activity. It combines simultaneous requests, caches a successful health check for one minute, and retries failed wake checks up to three times. Sign-in does not wait for AI. The API health response includes `ai.status` to show the latest warmup result. A `ready` result verifies the AI web service's health, not the availability of NVIDIA inference.
 
 For manually created public AI services, set **the backend's** `AI_SERVICE_URL` to the AI service's HTTPS origin (for this deployment, `https://roomora-9wyb.onrender.com`), without `/health` or `/ai`. The Blueprint uses `AI_SERVICE_HOSTPORT` for its private service instead. Redeploy the backend after changing environment variables. The frontend request wakes the service, while this backend setting is still required for AI features to use it. Cold starts can still delay the first AI request.
+
+### Password reset email
+
+Set `BREVO_API_KEY`, `PASSWORD_RESET_FROM` (the email address verified under Brevo Senders), and `PASSWORD_RESET_ORIGIN` (the public frontend HTTPS origin, such as `https://roomora-fawn.vercel.app`) on the backend. For local testing, the frontend origin can be `http://localhost:5173`. Use a real mailbox you control to verify delivery and redemption after configuring the sender.
+
+Accounts with an existing password and a reachable account email can request a link. Staff accounts created with an internal Roomora address need help from their property owner. Google-only accounts can continue signing in through Google. Reset links expire after 30 minutes, and completing a reset revokes refresh tokens.

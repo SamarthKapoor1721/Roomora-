@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, apiErrorMessage, openPrivateFile } from '../../lib/api';
 import { Icon } from '../../components/Icon';
 import { Badge, ErrorBanner, Spinner, date } from '../../components/ui';
+import ProofSubmissionSummary from '../../components/ProofSubmissionSummary';
 
 const STEPS = ['Applied', 'Documents', 'AI screening', 'Owner review', 'Decision'];
 function stepReached(i: number, status: string): 'done' | 'current' | 'todo' {
@@ -20,6 +21,7 @@ function stepReached(i: number, status: string): 'done' | 'current' | 'todo' {
 
 const DOC_TYPES = ['ID_PROOF', 'ADDRESS_PROOF', 'INCOME_PROOF', 'EMPLOYMENT_LETTER', 'BANK_STATEMENT', 'PHOTO', 'OTHER'];
 const REQUIRED = ['ID_PROOF', 'ADDRESS_PROOF', 'INCOME_PROOF'];
+const MAX_PROOF_COUNT = 10;
 const REQUIRED_DETAILS = [
   { type: 'ID_PROOF', label: 'Identity proof', detail: 'Passport, driving licence or government ID', number: '01' },
   { type: 'ADDRESS_PROOF', label: 'Address proof', detail: 'Utility bill, bank statement or rental agreement', number: '02' },
@@ -32,7 +34,8 @@ export default function TenantApplicationDetail() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [docType, setDocType] = useState('ID_PROOF');
-  const [selectedFile, setSelectedFile] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState('');
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['tenant', 'application', id],
@@ -41,19 +44,38 @@ export default function TenantApplicationDetail() {
     refetchInterval: (query) => query.state.data?.status === 'UNDER_AI_REVIEW' ? 5_000 : false,
   });
 
+  const proofCount = useMutation({
+    mutationFn: async (plannedProofCount: number) => (await api.patch(`/tenant/applications/${id}`, { plannedProofCount })).data,
+    onSuccess: async () => {
+      setSelectedFiles([]);
+      if (fileRef.current) fileRef.current.value = '';
+      await qc.invalidateQueries({ queryKey: ['tenant', 'application', id] });
+    },
+  });
   const upload = useMutation({
     mutationFn: async () => {
-      const file = fileRef.current?.files?.[0];
-      if (!file) throw new Error('Choose a file first');
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('type', docType);
-      return (await api.post(`/tenant/applications/${id}/documents`, fd)).data;
+      if (!selectedFiles.length) throw new Error('Choose at least one PDF first');
+      const uploaded = data?.documents?.length ?? 0;
+      const limit = data?.plannedProofCount ?? Math.max(REQUIRED.length, (data?.documents ?? []).filter((doc: ApplicationDocument) => doc.mimeType === 'application/pdf').length);
+      if (uploaded + selectedFiles.length > limit) throw new Error(`You can add ${Math.max(0, limit - uploaded)} more files. Increase your proof count or select fewer files.`);
+      for (let index = 0; index < selectedFiles.length; index++) {
+        const file = selectedFiles[index];
+        setUploadProgress(`Uploading ${index + 1} of ${selectedFiles.length}…`);
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('type', docType);
+        await api.post(`/tenant/applications/${id}/documents`, fd);
+        // Keep failed and unattempted files selected if a batch only partly uploads.
+        setSelectedFiles((current) => current.filter((item) => item !== file));
+      }
     },
     onSuccess: () => {
       if (fileRef.current) fileRef.current.value = '';
-      setSelectedFile('');
-      qc.invalidateQueries({ queryKey: ['tenant', 'application', id] });
+      setSelectedFiles([]);
+    },
+    onSettled: async () => {
+      setUploadProgress('');
+      await qc.invalidateQueries({ queryKey: ['tenant', 'application', id] });
     },
   });
   const removeDoc = useMutation({
@@ -80,6 +102,9 @@ export default function TenantApplicationDetail() {
   const elig = data.eligibility;
   const docv = data.docVerification;
   const documents: ApplicationDocument[] = data.documents;
+  const plannedCount = data.plannedProofCount ?? Math.max(REQUIRED.length, provided.length);
+  const remainingCount = Math.max(0, plannedCount - provided.length);
+  const documentChangesPending = upload.isPending || removeDoc.isPending || proofCount.isPending || submit.isPending;
   const statusLabel = data.status.replaceAll('_', ' ').toLowerCase();
   const currentStep = STEPS.findIndex((_, i) => stepReached(i, data.status) === 'current');
   const progress = Math.round(((currentStep + 1) / STEPS.length) * 100);
@@ -113,12 +138,12 @@ export default function TenantApplicationDetail() {
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm">
             <p className="text-[11px] font-bold uppercase tracking-[0.17em] text-[#c7ddbd]">{canEdit ? 'Your next step' : 'Application progress'}</p>
-            <p className="mt-3 font-display text-2xl font-semibold leading-tight">{canEdit ? (missing.length ? 'Complete your documents' : 'Ready for screening') : STEPS[currentStep]}</p>
+            <p className="mt-3 font-display text-2xl font-semibold leading-tight">{canEdit ? (missing.length || remainingCount ? 'Complete your documents' : 'Ready for screening') : STEPS[currentStep]}</p>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              {canEdit ? (missing.length ? `${REQUIRED.length - missing.length} of ${REQUIRED.length} required proofs uploaded` : 'All required proofs are uploaded.') : `Step ${currentStep + 1} of ${STEPS.length} in your application`}
+              {canEdit ? (missing.length ? `${REQUIRED.length - missing.length} of ${REQUIRED.length} required proofs uploaded` : `${provided.length} of ${plannedCount} proofs uploaded.`) : `Step ${currentStep + 1} of ${STEPS.length} in your application`}
             </p>
             <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-[#b8df8c] transition-all" style={{ width: `${canEdit ? ((REQUIRED.length - missing.length) / REQUIRED.length) * 100 : progress}%` }} />
+              <div className="h-full rounded-full bg-[#b8df8c] transition-all" style={{ width: `${canEdit ? Math.min(100, (provided.length / plannedCount) * 100) : progress}%` }} />
             </div>
           </div>
         </div>
@@ -147,7 +172,7 @@ export default function TenantApplicationDetail() {
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b8a69]">Step 02 / Documents</p>
               <h2 id="documents-heading" className="mt-1 font-display text-[27px] font-semibold tracking-tight text-[#203d2c]">Your documents</h2>
-              <p className="mt-1 text-sm text-ink-500">Three essentials help us review your application.</p>
+              <p className="mt-1 text-sm text-ink-500">Include identity, address and income proof. Add extra supporting PDFs when needed.</p>
             </div>
             <span className="rounded-full bg-[#eaf3e6] px-3 py-1.5 text-xs font-semibold text-[#376a3b]">{REQUIRED.length - missing.length} of {REQUIRED.length} complete</span>
           </div>
@@ -174,7 +199,7 @@ export default function TenantApplicationDetail() {
               );
             })}
             <div className="bg-[#f8faf6] px-5 py-3 text-xs text-ink-500 sm:px-6">
-              {missing.length ? `${missing.length} required ${missing.length === 1 ? 'document' : 'documents'} remaining${canEdit ? ' before screening' : ''}.` : canEdit ? 'All required documents are ready. You can submit for screening.' : 'All required documents have been uploaded.'}
+              {missing.length ? `${missing.length} required ${missing.length === 1 ? 'proof type' : 'proof types'} still needed.` : canEdit && remainingCount > 0 ? `Required proof types complete. Add ${remainingCount} more ${remainingCount === 1 ? 'file' : 'files'} to reach your selected total.` : canEdit ? 'Your selected proofs are ready for screening.' : 'All required proof types have been uploaded.'}
             </div>
           </div>
 
@@ -196,7 +221,7 @@ export default function TenantApplicationDetail() {
                     <div className="ml-12 flex items-center gap-2 sm:ml-0">
                       <Badge>{d.verification}</Badge>
                       <button type="button" className="btn-secondary btn-sm" onClick={() => void openPrivateFile(d.path)}>View</button>
-                      {canEdit && <button type="button" className="btn-ghost btn-sm text-rose-600" onClick={() => removeDoc.mutate(d.id)} disabled={removeDoc.isPending}>Remove</button>}
+                      {canEdit && <button type="button" className="btn-ghost btn-sm text-rose-600" onClick={() => removeDoc.mutate(d.id)} disabled={documentChangesPending}>Remove</button>}
                     </div>
                   </li>
                 ))}
@@ -211,22 +236,33 @@ export default function TenantApplicationDetail() {
             <div className="overflow-hidden rounded-[22px] border border-[#dce7d8] bg-white shadow-[0_12px_34px_-26px_rgba(31,56,39,.5)]">
               <div className="border-b border-[#e9eee5] bg-[#f1f7ed] px-6 py-5">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#4b7f45] shadow-sm"><Icon name="plus" size={20} /></span>
-                <h2 className="mt-4 font-display text-xl font-semibold text-[#203d2c]">Add a document</h2>
-                <p className="mt-1 text-sm leading-relaxed text-ink-500">Upload a clear PDF of your proof for screening.</p>
+                <h2 className="mt-4 font-display text-xl font-semibold text-[#203d2c]">Add your proofs</h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-500">Choose your total, then upload one or more PDFs for each proof type.</p>
               </div>
               <div className="space-y-4 p-6">
+                <div className="rounded-xl border border-[#dce7d8] bg-[#f7faf4] p-4">
+                  <label htmlFor="application-proof-count" className="block text-sm font-semibold text-[#365d3c]">How many proofs will you submit?</label>
+                  <select id="application-proof-count" className="input mt-2 w-full" value={plannedCount} disabled={documentChangesPending} onChange={(event) => proofCount.mutate(Number(event.target.value))} aria-describedby="proof-count-help">
+                    {Array.from({ length: MAX_PROOF_COUNT - REQUIRED.length + 1 }, (_, index) => index + REQUIRED.length).map((count) => <option key={count} value={count} disabled={count < documents.length}>{count} proof files</option>)}
+                    {plannedCount > MAX_PROOF_COUNT && <option value={plannedCount}>{plannedCount} existing proof files</option>}
+                  </select>
+                  <p id="proof-count-help" className="mt-2 text-xs leading-relaxed text-ink-500">Choose 3–10 files in total, including at least one identity, address and income proof. Multiple files may support the same proof type.</p>
+                  <p className="mt-3 text-sm font-semibold text-[#365d3c]" role="status">{provided.length} of {plannedCount} uploaded · {remainingCount} remaining</p>
+                  {proofCount.error && <div className="mt-2"><ErrorBanner message={apiErrorMessage(proofCount.error)} /></div>}
+                </div>
                 <label className="block text-xs font-semibold text-[#425747]" htmlFor="application-document-type">Document type</label>
-                <select id="application-document-type" className="input -mt-2 w-full" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                <select id="application-document-type" className="input -mt-2 w-full" value={docType} disabled={documentChangesPending} onChange={(e) => setDocType(e.target.value)}>
                   {DOC_TYPES.map((t) => <option key={t} value={t}>{t.replaceAll('_', ' ')}</option>)}
                 </select>
                 <label htmlFor="application-document-file" className="flex min-h-[116px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#a8c3a0] bg-[#fafcf8] px-4 py-4 text-center transition-colors hover:bg-[#f0f7eb]">
                   <Icon name="file" size={23} className="mb-2 text-[#648c5d]" />
-                  <span className="max-w-full truncate text-sm font-semibold text-[#365d3c]">{selectedFile || 'Choose a file to upload'}</span>
-                  <span className="mt-1 text-xs text-ink-400">PDF only · scanned pages are read with OCR</span>
+                  <span className="max-w-full truncate text-sm font-semibold text-[#365d3c]">{selectedFiles.length ? `${selectedFiles.length} PDF ${selectedFiles.length === 1 ? 'file selected' : 'files selected'}` : 'Choose PDF files to upload'}</span>
+                  <span className="mt-1 text-xs text-ink-400">Select multiple PDFs of the proof type above</span>
                 </label>
-                <input id="application-document-file" ref={fileRef} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => setSelectedFile(e.target.files?.[0]?.name ?? '')} />
-                <button type="button" className="btn-primary w-full justify-center" onClick={() => upload.mutate()} disabled={upload.isPending || !selectedFile}>
-                  {upload.isPending ? 'Uploading…' : 'Upload document'} <Icon name="arrowUpRight" size={16} />
+                <input id="application-document-file" ref={fileRef} type="file" multiple accept="application/pdf,.pdf" className="sr-only" disabled={documentChangesPending || remainingCount === 0} onChange={(e) => { setSelectedFiles(Array.from(e.target.files ?? [])); upload.reset(); }} />
+                {selectedFiles.length > 0 && <ul className="max-h-32 space-y-1 overflow-y-auto text-xs text-ink-600" aria-label="Selected PDF files">{selectedFiles.map((file, index) => <li key={`${file.name}-${index}`} className="break-all">{index + 1}. {file.name}</li>)}</ul>}
+                <button type="button" className="btn-primary w-full justify-center" onClick={() => upload.mutate()} disabled={documentChangesPending || !selectedFiles.length || remainingCount === 0}>
+                  {upload.isPending ? uploadProgress || 'Uploading…' : selectedFiles.length ? `Upload ${selectedFiles.length} ${selectedFiles.length === 1 ? 'proof' : 'proofs'}` : 'Upload proofs'} <Icon name="arrowUpRight" size={16} />
                 </button>
                 {upload.error && <ErrorBanner message={apiErrorMessage(upload.error)} />}
               </div>
@@ -237,15 +273,15 @@ export default function TenantApplicationDetail() {
             <div className="mt-4 rounded-[22px] border border-[#e0e8dc] bg-white p-6">
               <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b8a69]">When you’re ready</p>
               <h3 className="mt-2 font-display text-lg font-semibold text-[#203d2c]">Send for screening</h3>
-              <p className="mt-1 text-sm leading-relaxed text-ink-500">Your application moves to review once all three proofs are uploaded.</p>
-              <button type="button" className="btn-primary mt-5 w-full justify-center" onClick={() => submit.mutate()} disabled={submit.isPending || missing.length > 0} title={missing.length > 0 ? 'Upload all required documents first' : ''}>
+              <p className="mt-1 text-sm leading-relaxed text-ink-500">Your application moves to review when your selected proof count is complete and all three required proof types are included.</p>
+              <button type="button" className="btn-primary mt-5 w-full justify-center" onClick={() => submit.mutate()} disabled={documentChangesPending || missing.length > 0 || remainingCount > 0} title={missing.length > 0 || remainingCount > 0 ? 'Upload your selected proofs and include all required proof types first' : ''}>
                 <Icon name="sparkles" size={16} /> {submit.isPending ? 'Submitting…' : 'Submit for AI screening'}
               </button>
               {submit.error && <div className="mt-3"><ErrorBanner message={apiErrorMessage(submit.error)} /></div>}
             </div>
           )}
 
-          {canEdit && <button type="button" className="mt-5 w-full py-2 text-center text-sm font-medium text-ink-400 transition-colors hover:text-rose-600" onClick={() => withdraw.mutate()} disabled={withdraw.isPending}>{withdraw.isPending ? 'Withdrawing…' : 'Withdraw application'}</button>}
+          {canEdit && <button type="button" className="mt-5 w-full py-2 text-center text-sm font-medium text-ink-400 transition-colors hover:text-rose-600" onClick={() => withdraw.mutate()} disabled={withdraw.isPending || documentChangesPending}>{withdraw.isPending ? 'Withdrawing…' : 'Withdraw application'}</button>}
           {withdraw.error && <div className="mt-3"><ErrorBanner message={apiErrorMessage(withdraw.error)} /></div>}
         </aside>
       </div>
@@ -255,6 +291,8 @@ export default function TenantApplicationDetail() {
           <h2 id="screening-heading" className="font-display text-2xl font-semibold text-[#203d2c]">AI screening</h2>
           <p className="mb-4 mt-1 text-sm text-ink-500">Advisory only: the owner reviews these and makes the final decision.</p>
           <div className="space-y-4 rounded-[22px] border border-[#e0e8dc] bg-white p-6">
+            <ProofSubmissionSummary documents={documents} receipt={docv?.extractedFields?.submissionReceipt} />
+            {data.summary?.summary && <div><h3 className="text-sm font-semibold text-[#203d2c]">Screening summary</h3><p className="mt-2 text-sm leading-relaxed text-ink-600">{data.summary.summary}</p></div>}
             {elig && (
               <div>
                 <div className="flex items-center gap-2">
