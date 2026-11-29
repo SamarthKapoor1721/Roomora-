@@ -90,3 +90,44 @@
   .feature-journey.is-pinned .journey-control-top svg{width:17px;height:17px}
   .feature-journey.is-pinned .journey-control.is-active .journey-control-line i{width:100%;animation:none}
 }
+
+.roomora-model{position:absolute;left:-3%;top:3%;width:65%;height:85%;filter:drop-shadow(0 18px 13px #041c1780)}
+.roomora-stroll{animation:roomora-street 9s linear infinite alternate}
+.roomora-stroll.stroll-1{animation-delay:-9s;animation-duration:12s}
+.roomora-resident{animation:roomora-room 4.5s ease-in-out infinite alternate}
+.roomora-walker .stride-a,.roomora-walker .stride-b{transform-origin:0 -11px;animation:roomora-step .44.5s ease-in-out infinite alternate}
+.roomora-walker .stride-b{animation-direction:alternate-reverse}
+@keyframes roomora-street{to{transform:translate(210px,33.6px)}}
+@keyframes roomora-room{0%,24%{transform:translateX(-20px)}80%,100%{transform:translateX(13px)}}
+@keyframes roomora-step{from{transform:rotate(-18deg)}to{transform:rotate(19deg)}}
+.model-sleep *{animation-play-state:paused!important}
+@media(max-width:600px){.feature-journey .journey-stage{min-height:940px}.roomora-model{top:-28px;left:4%;width:92%;height:325px}.feature-journey .journey-activity{top:285px;left:8%;right:8%;width:auto}.feature-journey .journey-live-note{bottom:45px}}
+
+.roomora-walker .arm-front,.roomora-walker .arm-back{transform-origin:0 -20px;animation:roomora-step .48s ease-in-out infinite alternate}
+.roomora-walker .arm-back{animation-direction:alternate-reverse}
+.arm-wave{transform-origin:3px -20px;animation:roomora-wave 3.5s ease-in-out infinite}
+@keyframes roomora-wave{0%,55%,100%{transform:rotate(12deg)}65%,85%{transform:rotate(-19deg)}75%,95%{transform:rotate(5deg)}}
+
+.fj-illustration{animation:fj-scene-enter .48s ease-out both}
+.fj-file-drop{animation:fj-drop 4s ease-in-out infinite}
+.fj-signature{stroke-dasharray:1;animation:fj-ink 4s ease-in-out infinite}
+.fj-paid{transform-origin:266px 253px;animation:fj-stamp 4s ease-in-out infinite}
+.fj-fan{transform-origin:119px 160px;animation:fj-spin 3s linear infinite}
+.fj-wrench{transform-origin:261px 219px;animation:fj-turn 2s ease-in-out infinite alternate}
+.fj-bell{transform-origin:295px 219px;animation:fj-ring 3s ease-in-out infinite}
+.fj-signal{stroke-dasharray:5 8;animation:fj-transmit 1.5s linear infinite}
+.fj-thinking{animation:fj-think 1.5s ease-in-out infinite}
+@keyframes fj-scene-enter{from{opacity:0;transform:translateY(12px)}}
+@keyframes fj-drop{0%,100%{transform:translateY(12px)}40%,65%{transform:translateY(-24px)}}
+@keyframes fj-ink{0%,10%{stroke-dashoffset:1}65%,100%{stroke-dashoffset:0}}
+@keyframes fj-stamp{0%,55%{opacity:0;transform:scale(1.18)}72%,100%{opacity:1;transform:scale(1)}}
+@keyframes fj-spin{to{transform:rotate(360deg)}}
+@keyframes fj-turn{to{transform:rotate(-19deg)}}
+@keyframes fj-ring{0%,45%,100%{transform:rotate(0)}10%,30%{transform:rotate(9deg)}20%,40%{transform:rotate(-9deg)}}
+@keyframes fj-transmit{to{stroke-dashoffset:26}}
+@keyframes fj-think{35%{transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){.fj-illustration,.fj-illustration *{animation:none!important}}
+.journey-stages{display:grid;gap:18px;min-height:0}
+.feature-journey:not(.is-pinned) .journey-wrap{display:flex;flex-direction:column}
+.feature-journey:not(.is-pinned) .journey-stages{order:1;margin-top:18px}
+.feature-journey:not(.is-pinned) .journey-control-line i{animation:none}

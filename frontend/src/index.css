@@ -448,3 +448,50 @@ main,
 @media (prefers-reduced-motion: reduce) {
   .assistant-panel, .assistant-suggestion { animation: none; }
 }
+
+/* Shared action treatment. The animated highlight is painted only on the rim. */
+@property --roomora-button-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes roomora-button-rim {
+  to { --roomora-button-angle: 360deg; }
+}
+:is(.btn-primary, .btn-secondary, .btn-danger, .btn-danger-quiet, .login-submit:not(.star-border)) {
+  position: relative;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.btn-primary {
+  background-color: #244431;
+  border: 1px solid #203b2c;
+  color: white;
+  gap: .65rem;
+}
+.btn-primary:hover:not(:disabled) { background-color: #193825; }
+:is(.btn-primary, .btn-secondary, .btn-danger, .btn-danger-quiet, .login-submit:not(.star-border))::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--roomora-button-angle), transparent 65%, currentColor 83%, transparent 89%);
+  opacity: .55;
+  mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0);
+  animation: roomora-button-rim 6s linear infinite;
+}
+:is(.btn-primary, .login-submit:not(.star-border))::after {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-inline-start: auto;
+  background: currentColor;
+  clip-path: polygon(0 43%, 73% 43%, 44% 14%, 54% 4%, 100% 50%, 54% 96%, 44% 86%, 73% 57%, 0 57%);
+}
+:is(.btn-primary, .btn-secondary, .btn-danger, .btn-danger-quiet, .login-submit):disabled::before { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn-primary, .btn-secondary, .btn-danger, .btn-danger-quiet, .login-submit:not(.star-border))::before { animation: none; }
+}

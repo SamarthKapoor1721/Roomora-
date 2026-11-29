@@ -164,7 +164,7 @@ export default function TenantBrowse() {
                     {money(Math.min(...rents))}<span className="ml-1 text-sm font-medium text-ink-600">/ month</span>
                   </p>
                 </div>
-                <button data-tour="explore-property" type="button" className="btn-primary mt-5 flex w-full items-center justify-center gap-2 !bg-brand-700 !py-3 !text-sm hover:!bg-[#315d27]" onClick={() => setSelectedProperty(item.id)}>
+                <button data-tour="explore-property" type="button" className="btn-primary mt-5 flex w-full items-center justify-center gap-2 !py-3 !text-sm" onClick={() => setSelectedProperty(item.id)}>
                   View property and rooms <Icon name="arrowUpRight" size={16} />
                 </button>
               </div>

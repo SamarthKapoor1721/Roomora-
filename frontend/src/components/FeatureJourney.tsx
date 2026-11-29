@@ -1,3 +1,4 @@
+import { JourneyScene } from './JourneyScenes';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 import './FeatureJourney.css';
@@ -32,13 +33,13 @@ const chapters: { title: string; short: string; eyebrow: string; description: st
 function Activity({ index }: { index: number }) {
   if (index === 0) return <>
     <div className="journey-activity-top"><span>NEW APPLICATION</span><Icon name="sparkles" size={19} /></div>
-    <div className="journey-activity-person"><span className="journey-person-avatar">AK</span><span><strong>Avery Kapoor</strong><small>Room 204 · Maple House</small></span></div>
+    <div className="journey-activity-person"><span className="journey-person-avatar">AK</span><span><strong>Avery Kapoor</strong><small>Room 204 · Roomora</small></span></div>
     <div className="journey-activity-line"><span>Documents received</span><span className="journey-check"><Icon name="check" size={13} /></span></div>
     <div className="journey-activity-line"><span>Ready for your review</span><span className="journey-check"><Icon name="check" size={13} /></span></div>
     <div className="journey-activity-foot">Final decision stays with you <span>↗</span></div>
   </>;
   if (index === 1) return <>
-    <div className="journey-activity-top"><span>MAPLE HOUSE / LIVE</span><Icon name="building" size={19} /></div>
+    <div className="journey-activity-top"><span>ROOMORA / LIVE</span><Icon name="building" size={19} /></div>
     <div className="journey-big-number">12 <small>rooms</small></div>
     <div className="journey-occupancy"><span style={{ width: '75%' }} /><span style={{ width: '25%' }} /></div>
     <div className="journey-activity-line"><span>Occupied</span><strong>09</strong></div>
@@ -55,7 +56,7 @@ function Activity({ index }: { index: number }) {
   if (index === 3) return <>
     <div className="journey-activity-top"><span>WORK ORDER / 018</span><Icon name="wrench" size={19} /></div>
     <div className="journey-activity-heading">AC repair</div>
-    <div className="journey-activity-sub">Room 204 · Maple House</div>
+    <div className="journey-activity-sub">Room 204 · Roomora</div>
     <div className="journey-task-track"><span className="is-done" /><span className="is-done" /><span className="is-current" /></div>
     <div className="journey-task-labels"><span>Reported</span><span>Assigned</span><span>In progress</span></div>
     <div className="journey-activity-person"><span className="journey-person-avatar">RK</span><span><strong>Raj Kumar</strong><small>On the task now</small></span></div>
@@ -79,7 +80,7 @@ export default function FeatureJourney() {
   const sectionRef = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
   const [visible, setVisible] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const stageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [pinned, setPinned] = useState(() => window.matchMedia('(min-width: 1024px) and (min-height: 800px)').matches);
 
@@ -98,11 +99,16 @@ export default function FeatureJourney() {
   }, []);
 
   useEffect(() => {
-    if (!pinned) return;
     let frame = 0;
     const update = () => {
       const section = sectionRef.current;
       if (!section) return;
+      if (!pinned) {
+        const middle = window.innerHeight / 2;
+        const index = stageRefs.current.findIndex(stage => stage && stage.getBoundingClientRect().bottom >= middle);
+        setActive(index < 0 ? chapters.length - 1 : index);
+        return;
+      }
       const range = Math.max(1, section.offsetHeight - window.innerHeight);
       const progress = Math.min(1, Math.max(0, -section.getBoundingClientRect().top / range));
       setActive(Math.min(chapters.length - 1, Math.floor(progress * chapters.length)));
@@ -123,20 +129,18 @@ export default function FeatureJourney() {
 
   useEffect(() => {
     if (!sectionRef.current) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.3 });
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0 });
     observer.observe(sectionRef.current);
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!visible || paused || reducedMotion || pinned) return;
-    const timer = window.setTimeout(() => setActive((current) => (current + 1) % chapters.length), 6500);
-    return () => window.clearTimeout(timer);
-  }, [active, visible, paused, reducedMotion, pinned]);
-
   const chooseChapter = (index: number) => {
     setActive(index);
-    if (!pinned || !sectionRef.current) return;
+    if (!pinned) {
+      stageRefs.current[index]?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
+      return;
+    }
+    if (!sectionRef.current) return;
     const section = sectionRef.current;
     const range = Math.max(0, section.offsetHeight - window.innerHeight);
     const top = window.scrollY + section.getBoundingClientRect().top;
@@ -144,22 +148,24 @@ export default function FeatureJourney() {
   };
 
   return (
-    <section id="features" ref={sectionRef} className={`feature-journey scene-${active}${paused ? ' is-paused' : ''}${pinned ? ' is-pinned' : ''}`} aria-label="Explore Roomora features" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); }}>
+    <section id="features" ref={sectionRef} className={`feature-journey scene-${active}${pinned ? ' is-pinned' : ''}`} aria-label="Explore Roomora features">
       <div className="journey-wrap">
         <div className="journey-intro"><span className="journey-kicker"><span className="journey-kicker-dot" /> ROOMORA IN MOTION</span><h2>A building is never <em>still.</em></h2><p>From the first application to the everyday moments that make a place feel like home.</p></div>
-        <div className="journey-stage">
-          <div className="journey-stage-copy" key={`copy-${active}`}><span className="journey-chapter">{chapters[active].eyebrow}</span><h3>{chapters[active].title}</h3><p>{chapters[active].description}</p><div className="journey-copy-footer"><span className="journey-copy-icon"><Icon name={chapters[active].icon} size={21} /></span><span>See the moments that matter</span></div></div>
+        <div className="journey-stages">
+          {(pinned ? [active] : chapters.map((_, index) => index)).map(index => (
+            <div className="journey-stage" key={index} ref={element => { stageRefs.current[index] = element; }}>
+          <div className="journey-stage-copy" key={`copy-${index}`}><span className="journey-chapter">{chapters[index].eyebrow}</span><h3>{chapters[index].title}</h3><p>{chapters[index].description}</p><div className="journey-copy-footer"><span className="journey-copy-icon"><Icon name={chapters[index].icon} size={21} /></span><span>See the moments that matter</span></div></div>
           <div className="journey-visual" aria-hidden="true">
             <div className="journey-halo journey-halo-one" /><div className="journey-halo journey-halo-two" />
-            <svg className="journey-flow" viewBox="0 0 600 500" fill="none" preserveAspectRatio="none"><path d="M82 363 C130 330 154 296 212 305 S304 195 350 210 S430 125 526 139" /><circle cx="82" cy="363" r="5" /><circle cx="526" cy="139" r="5" /></svg>
-            <div className="journey-building"><div className="journey-roof"><span>MAPLE HOUSE</span><span>EST. 2024</span></div><div className="journey-windows">{['101','102','103','201','202','203'].map((room, index) => <div key={room} className={`journey-window ${index === active ? 'is-lit' : ''}`}><span className="journey-window-number">{room}</span><span className="journey-window-art"><i /><i /></span><span className="journey-window-glow" /></div>)}</div><div className="journey-building-ground"><span>12 ROOMS</span><span>ONE CONNECTED PLACE</span></div></div>
-            <div className="journey-beacon journey-beacon-one"><span /></div><div className="journey-beacon journey-beacon-two"><span /></div>
-            <div className="journey-activity" key={`activity-${active}`}><Activity index={active} /></div>
-            <div className="journey-live-note" key={`note-${active}`}><span className="journey-live-pulse" /><span>{['Application received','Room status updated','Payment recorded','Staff assigned','Reminder surfaced','Answer ready'][active]}</span></div>
+            <JourneyScene key={index} index={index} visible={visible && index === active} />
+            <div className="journey-activity" key={`activity-${index}`}><Activity index={index} /></div>
+            <div className="journey-live-note" key={`note-${index}`}><span className="journey-live-pulse" /><span>{['Application received','Room status updated','Payment recorded','Staff assigned','Reminder surfaced','Answer ready'][index]}</span></div>
           </div>
-          <div className="journey-stage-bottom"><span>A DAY IN THE LIFE OF A PROPERTY</span><span>{String(active + 1).padStart(2, '0')} — 06</span></div>
+          <div className="journey-stage-bottom"><span>A DAY IN THE LIFE OF A PROPERTY</span><span>{String(index + 1).padStart(2, '0')} — 06</span></div>
         </div>
-        <div className="journey-controls-heading"><span>CHOOSE A MOMENT</span><span>{pinned ? 'Scroll to explore ↓' : 'Explore the story ↗'}</span></div>
+          ))}
+        </div>
+        <div className="journey-controls-heading"><span>CHOOSE A MOMENT</span><span>Scroll to explore ↓</span></div>
         <div className="journey-controls" role="group" aria-label="Choose a feature">
           {chapters.map((chapter, index) => (
             <button key={chapter.short} type="button" className={`journey-control ${active === index ? 'is-active' : ''}`} onClick={() => chooseChapter(index)} aria-pressed={active === index}>

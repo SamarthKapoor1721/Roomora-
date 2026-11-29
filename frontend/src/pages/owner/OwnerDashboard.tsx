@@ -370,7 +370,7 @@ function InsightsExperience({
             <p className="insights-experience-kicker">ANALYSIS INTERRUPTED</p>
             <h2 id="insights-experience-title">We couldn’t finish this time.</h2>
             <p>{apiErrorMessage(error)}</p>
-            <button type="button" className="insights-experience-primary" onClick={onRetry}>Try again <span aria-hidden="true">↗</span></button>
+            <button type="button" className="btn-primary" onClick={onRetry}>Try again</button>
             <button type="button" className="insights-experience-secondary" onClick={onClose}>Back to dashboard</button>
           </div>
         ) : insights ? (
@@ -386,7 +386,7 @@ function InsightsExperience({
               <InsightPanel icon="alert" title="Risks" items={insights.ai.risks} accent="border-l-rose-400" chip="bg-rose-50 text-rose-600" emphasis />
               <InsightPanel icon="arrowUpRight" title="Opportunities" items={insights.ai.opportunities} accent="border-l-emerald-400" chip="bg-emerald-50 text-emerald-600" />
             </div>
-            <button type="button" className="insights-experience-primary" onClick={onClose}>Back to dashboard <span aria-hidden="true">↗</span></button>
+            <button type="button" className="btn-primary" onClick={onClose}>Back to dashboard</button>
           </div>
         ) : null}
       </div>
