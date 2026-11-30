@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useGlobalRipple } from '../lib/ripple';
 import { Icon, type IconName } from './Icon';
@@ -7,6 +7,7 @@ import AssistantWidget from './AssistantWidget';
 import NotificationBell from './NotificationBell';
 import { RouteTransition } from './RouteTransition';
 import Tutorial from './tutorial/Tutorial';
+import { TreeNav } from './ui/tree-nav';
 
 type NavItem = { to: string; label: string; icon: IconName; end?: boolean };
 
@@ -65,14 +66,6 @@ export default function Layout() {
     user?.role ?? 'TENANT'
   ];
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `group flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium
-     transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
-      isActive
-        ? 'bg-brand-600 text-white shadow-sm'
-        : 'text-ink-600 hover:bg-brand-50 hover:text-brand-700'
-    }`;
-
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-lg">
@@ -116,28 +109,7 @@ export default function Layout() {
         {/* mobile nav panel */}
         {mobileNav && (
           <nav className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-slate-100 bg-white px-3 py-2 xl:hidden" aria-label="Workspace navigation">
-            <div className="grid gap-0.5">
-              {items.map((n) => (
-                <NavLink
-                  key={n.to}
-                  to={n.to}
-                  end={n.end}
-                  onClick={() => setMobileNav(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      isActive ? 'bg-brand-600 text-white' : 'text-ink-700 hover:bg-brand-50'
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon name={n.icon} size={17} className={isActive ? '' : 'text-ink-400'} />
-                      {n.label}
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
+            <TreeNav items={items} onSelect={() => setMobileNav(false)} />
           </nav>
         )}
       </header>
@@ -151,20 +123,7 @@ export default function Layout() {
               <p className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-brand-700">Workspace</p>
               <p className="mt-1 text-sm text-ink-500">{roleLabel}</p>
             </div>
-            <div className="grid gap-1">
-              {items.map((n) => (
-                <div key={n.to} className={n.to === '/account' ? 'mt-3 border-t border-slate-200 pt-3' : ''}>
-                  <NavLink to={n.to} end={n.end} className={navLinkClass}>
-                    {({ isActive }) => (
-                      <>
-                        <Icon name={n.icon} size={18} className={isActive ? 'nav-pop' : 'text-ink-400 group-hover:text-brand-700'} />
-                        <span>{n.label}</span>
-                      </>
-                    )}
-                  </NavLink>
-                </div>
-              ))}
-            </div>
+            <TreeNav items={items} />
           </nav>
         </aside>
 

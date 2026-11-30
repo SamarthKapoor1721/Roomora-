@@ -268,6 +268,14 @@ model Property {
   @@index([ownerId])
 }
 
+// Public listing photo backup, kept separate so list queries never fetch file bytes.
+model ListingPhotoFile {
+  path     String @id @map("_id")
+  mimeType String
+  content  Bytes
+  thumbnail Bytes?
+}
+
 model PropertyImage {
   id           String   @id @default(cuid()) @map("_id")
   propertyId   String

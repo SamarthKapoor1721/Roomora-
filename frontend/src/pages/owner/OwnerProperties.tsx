@@ -32,6 +32,7 @@ interface Property {
   totalOccupants: number;
   openForApplications: number;
   images?: Img[];
+  roomPhotoUrls?: string[];
 }
 
 interface Img {
@@ -53,6 +54,29 @@ interface Room {
   foodCharge: string;
   images?: Img[];
   property?: { id: string; name: string };
+}
+
+function ListingThumbnail({ urls, small = false }: { urls: string[]; small?: boolean }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const photo = urls.find((url) => url && !failed.includes(url));
+  const size = small ? 'h-8 w-8 rounded-md' : 'h-14 w-14 rounded-lg';
+  if (photo) {
+    const isUpload = /^\/uploads\/(property-images|room-images)\//.test(photo);
+    return (
+      <img
+        key={photo}
+        src={assetUrl(isUpload ? `${photo}?thumbnail=1` : photo)}
+        alt=""
+        onError={() => setFailed((previous) => [...previous, photo])}
+        className={`${size} shrink-0 border border-slate-200 object-cover`}
+      />
+    );
+  }
+  return (
+    <span aria-hidden="true" className={`${size} flex shrink-0 items-center justify-center bg-slate-100 text-ink-400`}>
+      <Icon name={small ? 'camera' : 'building'} size={small ? 13 : 22} />
+    </span>
+  );
 }
 
 export default function OwnerProperties() {
@@ -153,13 +177,7 @@ export default function OwnerProperties() {
             }`}
           >
             <div className="flex items-start gap-3">
-              {p.images && p.images.length > 0 && (
-                <img
-                  src={assetUrl(p.images[0].url)}
-                  alt=""
-                  className="h-14 w-14 shrink-0 rounded-lg border border-slate-200 object-cover"
-                />
-              )}
+              <ListingThumbnail urls={[...(p.images ?? []).map((image) => image.url), ...(p.roomPhotoUrls ?? [])]} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -258,17 +276,7 @@ export default function OwnerProperties() {
                     <tr className="hover:bg-slate-50/70">
                       <td className="td font-medium text-ink-900">
                         <div className="flex items-center gap-2">
-                          {r.images && r.images.length > 0 ? (
-                            <img
-                              src={assetUrl(r.images[0].url)}
-                              alt=""
-                              className="h-8 w-8 shrink-0 rounded-md border border-slate-200 object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-ink-300">
-                              <Icon name="camera" size={13} />
-                            </span>
-                          )}
+                          <ListingThumbnail small urls={(r.images ?? []).map((image) => image.url)} />
                           <span>
                             {r.name}
                             {r.images && r.images.length > 1 && (

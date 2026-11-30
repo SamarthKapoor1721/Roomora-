@@ -48,7 +48,10 @@ export const propertiesService = {
         orderBy: { createdAt: 'desc' },
         include: {
           _count: { select: { rooms: true } },
-          rooms: { select: { status: true, occupantCount: true, capacity: true, applicationsOpen: true } },
+          rooms: {
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            select: { occupantCount: true, capacity: true, applicationsOpen: true, images: imageSelect },
+          },
           images: imageSelect,
         },
       }),
@@ -58,6 +61,7 @@ export const propertiesService = {
     const shaped = items.map(({ rooms, images, ...p }) => ({
       ...p,
       images: images.map(publicImage),
+      roomPhotoUrls: rooms.flatMap((room) => room.images.map((image) => publicImage(image).url)),
       roomCount: rooms.length,
       totalCapacity: rooms.reduce((s, r) => s + r.capacity, 0),
       totalOccupants: rooms.reduce((s, r) => s + r.occupantCount, 0),
