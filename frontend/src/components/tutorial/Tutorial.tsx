@@ -139,7 +139,7 @@ function GuidedStep({ step, index, total, title, onBack, onNext, onClose, onOpti
 export default function Tutorial({ userId, role }: { userId: string; role: TutorialRole }) {
   const storageKey = `roomora:tutorial:v1:${userId}:${role}`;
   const [progress, setProgress] = useState(() => readProgress(storageKey));
-  const [mode, setMode] = useState<'closed' | 'options' | 'tour' | 'complete'>(() => readProgress(storageKey).offered ? 'closed' : 'options');
+  const [mode, setMode] = useState<'closed' | 'options' | 'tour' | 'complete'>('closed');
   const [leaving, setLeaving] = useState(false);
   const modeTimer = useRef<number>();
   useEffect(() => () => clearTimeout(modeTimer.current), []);

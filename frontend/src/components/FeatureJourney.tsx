@@ -1,6 +1,8 @@
-import { JourneyScene } from './JourneyScenes';
+import { useMotionValueEvent, useScroll } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
+import { JourneyScene } from './JourneyScenes';
+import { activeStackedCard, ScrollRevealCard, ScrollStackingCard, settledStackProgress } from './ui/scroll-stacking-cards';
 import './FeatureJourney.css';
 
 const chapters: { title: string; short: string; eyebrow: string; description: string; icon: IconName }[] = [
@@ -83,6 +85,19 @@ export default function FeatureJourney() {
   const stageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [pinned, setPinned] = useState(() => window.matchMedia('(min-width: 1024px) and (min-height: 800px)').matches);
+  const stacking = pinned && !reducedMotion;
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end end'],
+  });
+
+  useMotionValueEvent(scrollYProgress, 'change', (progress) => {
+    if (pinned) setActive(activeStackedCard(progress, chapters.length));
+  });
+
+  useEffect(() => {
+    if (pinned) setActive(activeStackedCard(scrollYProgress.get(), chapters.length));
+  }, [pinned, scrollYProgress]);
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,19 +114,12 @@ export default function FeatureJourney() {
   }, []);
 
   useEffect(() => {
+    if (pinned) return;
     let frame = 0;
     const update = () => {
-      const section = sectionRef.current;
-      if (!section) return;
-      if (!pinned) {
-        const middle = window.innerHeight / 2;
-        const index = stageRefs.current.findIndex(stage => stage && stage.getBoundingClientRect().bottom >= middle);
-        setActive(index < 0 ? chapters.length - 1 : index);
-        return;
-      }
-      const range = Math.max(1, section.offsetHeight - window.innerHeight);
-      const progress = Math.min(1, Math.max(0, -section.getBoundingClientRect().top / range));
-      setActive(Math.min(chapters.length - 1, Math.floor(progress * chapters.length)));
+      const middle = window.innerHeight / 2;
+      const index = stageRefs.current.findIndex(stage => stage && stage.getBoundingClientRect().bottom >= middle);
+      setActive(index < 0 ? chapters.length - 1 : index);
     };
     const onScroll = () => {
       if (frame) return;
@@ -135,8 +143,8 @@ export default function FeatureJourney() {
   }, []);
 
   const chooseChapter = (index: number) => {
-    setActive(index);
     if (!pinned) {
+      setActive(index);
       stageRefs.current[index]?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
       return;
     }
@@ -144,26 +152,62 @@ export default function FeatureJourney() {
     const section = sectionRef.current;
     const range = Math.max(0, section.offsetHeight - window.innerHeight);
     const top = window.scrollY + section.getBoundingClientRect().top;
-    window.scrollTo({ top: top + range * ((index + 0.5) / chapters.length), behavior: reducedMotion ? 'instant' : 'smooth' });
+    window.scrollTo({
+      top: top + range * settledStackProgress(index, chapters.length),
+      behavior: reducedMotion ? 'instant' : 'smooth',
+    });
   };
 
   return (
     <section id="features" ref={sectionRef} className={`feature-journey scene-${active}${pinned ? ' is-pinned' : ''}`} aria-label="Explore Roomora features">
       <div className="journey-wrap">
         <div className="journey-intro"><span className="journey-kicker"><span className="journey-kicker-dot" /> ROOMORA IN MOTION</span><h2>A building is never <em>still.</em></h2><p>From the first application to the everyday moments that make a place feel like home.</p></div>
-        <div className="journey-stages">
-          {(pinned ? [active] : chapters.map((_, index) => index)).map(index => (
-            <div className="journey-stage" key={index} ref={element => { stageRefs.current[index] = element; }}>
-          <div className="journey-stage-copy" key={`copy-${index}`}><span className="journey-chapter">{chapters[index].eyebrow}</span><h3>{chapters[index].title}</h3><p>{chapters[index].description}</p><div className="journey-copy-footer"><span className="journey-copy-icon"><Icon name={chapters[index].icon} size={21} /></span><span>See the moments that matter</span></div></div>
-          <div className="journey-visual" aria-hidden="true">
-            <div className="journey-halo journey-halo-one" /><div className="journey-halo journey-halo-two" />
-            <JourneyScene key={index} index={index} visible={visible && index === active} />
-            <div className="journey-activity" key={`activity-${index}`}><Activity index={index} /></div>
-            <div className="journey-live-note" key={`note-${index}`}><span className="journey-live-pulse" /><span>{['Application received','Room status updated','Payment recorded','Staff assigned','Reminder surfaced','Answer ready'][index]}</span></div>
-          </div>
-          <div className="journey-stage-bottom"><span>A DAY IN THE LIFE OF A PROPERTY</span><span>{String(index + 1).padStart(2, '0')} — 06</span></div>
-        </div>
-          ))}
+        <div className={`journey-stages${stacking ? ' journey-stages--stacked' : ''}`}>
+          {(pinned && reducedMotion ? [active] : chapters.map((_, index) => index)).map(index => {
+            const current = index === active;
+            const chapter = chapters[index];
+            const stageRef = (element: HTMLDivElement | null) => { stageRefs.current[index] = element; };
+            const stage = (
+              <div className="journey-stage" key={index} ref={reducedMotion ? stageRef : undefined}>
+                <div className="journey-stage-copy">
+                  <span className="journey-chapter">{chapter.eyebrow}</span>
+                  <h3>{chapter.title}</h3>
+                  <p>{chapter.description}</p>
+                  <div className="journey-copy-footer">
+                    <span className="journey-copy-icon"><Icon name={chapter.icon} size={21} /></span>
+                    <span>See the moments that matter</span>
+                  </div>
+                </div>
+                <div className="journey-visual" aria-hidden="true">
+                  <div className="journey-halo journey-halo-one" />
+                  <div className="journey-halo journey-halo-two" />
+                  <JourneyScene index={index} visible={visible && current} />
+                  <div className="journey-activity"><Activity index={index} /></div>
+                  <div className="journey-live-note">
+                    <span className="journey-live-pulse" />
+                    <span>{['Application received', 'Room status updated', 'Payment recorded', 'Staff assigned', 'Reminder surfaced', 'Answer ready'][index]}</span>
+                  </div>
+                </div>
+                <div className="journey-stage-bottom">
+                  <span>A DAY IN THE LIFE OF A PROPERTY</span>
+                  <span>{String(index + 1).padStart(2, '0')} — 06</span>
+                </div>
+              </div>
+            );
+
+            if (stacking) return (
+              <ScrollStackingCard key={index} index={index} count={chapters.length} progress={scrollYProgress} current={current}>
+                {stage}
+              </ScrollStackingCard>
+            );
+            if (reducedMotion) return stage;
+
+            return (
+              <ScrollRevealCard key={index} stageRef={stageRef}>
+                {stage}
+              </ScrollRevealCard>
+            );
+          })}
         </div>
         <div className="journey-controls-heading"><span>CHOOSE A MOMENT</span><span>Scroll to explore ↓</span></div>
         <div className="journey-controls" role="group" aria-label="Choose a feature">
