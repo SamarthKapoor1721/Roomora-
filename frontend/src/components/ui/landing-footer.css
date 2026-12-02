@@ -61,13 +61,11 @@
   line-height: 1.5;
 }
 
-.landing-footer a,
-.landing-footer__bottom button {
+.landing-footer a {
   text-underline-offset: .25em;
 }
 
-.landing-footer a:hover,
-.landing-footer__bottom button:hover {
+.landing-footer a:hover {
   color: var(--footer-accent);
   text-decoration: underline;
 }
@@ -95,13 +93,6 @@
 
 .landing-footer__bottom small {
   font-size: inherit;
-}
-
-.landing-footer__bottom button {
-  min-height: 2rem;
-  color: var(--footer-text);
-  text-decoration: underline;
-  text-decoration-color: var(--footer-rule);
 }
 
 .landing-footer__artwork {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { FooterToyScene } from './footer-toy-scene';
 import './landing-footer.css';
@@ -10,7 +10,6 @@ export default function LandingFooter() {
   const stageRef = useRef<HTMLDivElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<FooterToyScene | null>(null);
-  const [canDrop, setCanDrop] = useState(false);
 
   useEffect(() => {
     const artwork = artworkRef.current;
@@ -22,12 +21,10 @@ export default function LandingFooter() {
 
     const syncMotion = () => {
       sceneRef.current?.setReducedMotion(motionPreference.matches);
-      setCanDrop(sceneRef.current !== null && !motionPreference.matches);
     };
     const discardScene = () => {
       sceneRef.current?.dispose();
       sceneRef.current = null;
-      setCanDrop(false);
     };
 
     // Keep the footer links available immediately. Load Three.js as the artwork approaches.
@@ -136,11 +133,6 @@ export default function LandingFooter() {
         </div>
         <div className="landing-footer__bottom">
           <small>© {new Date().getFullYear()} Roomora</small>
-          {canDrop && (
-            <button type="button" onClick={() => sceneRef.current?.drop()}>
-              Drop the toys again
-            </button>
-          )}
         </div>
       </div>
 

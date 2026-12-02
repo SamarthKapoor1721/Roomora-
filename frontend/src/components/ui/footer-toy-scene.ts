@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { createFooterToys } from './footer-toys';
 
 export interface FooterToyScene {
-  drop: () => void;
   setReducedMotion: (reduced: boolean) => void;
   dispose: () => void;
 }
@@ -387,10 +386,6 @@ export function mountFooterToyScene(
   canvas.addEventListener('webglcontextlost', onContextLost);
 
   return {
-    drop: () => {
-      drop();
-      resume();
-    },
     setReducedMotion: (value) => {
       if (reduced === value) return;
       reduced = value;
