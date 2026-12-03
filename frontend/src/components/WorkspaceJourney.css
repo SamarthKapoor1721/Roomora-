@@ -15,7 +15,7 @@
 }
 
 .workspace-journey[data-pinned] {
-  min-height: calc(100dvh + clamp(72rem, 174svh, 112rem));
+  min-height: calc(100dvh + clamp(76rem, 200svh, 125rem));
 }
 
 [data-pinned] > .workspace-frame {

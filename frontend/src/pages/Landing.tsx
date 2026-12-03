@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
+import ApplicationReviewJourney from '../components/ApplicationReviewJourney';
 import FeatureJourney from '../components/FeatureJourney';
 import WorkflowJourney from '../components/WorkflowJourney';
 import LandingFooter from '../components/ui/landing-footer';
@@ -78,8 +79,6 @@ export default function Landing() {
   }, [introActive]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const aiSectionRef = useRef<HTMLElement>(null);
-  const [aiVisible, setAiVisible] = useState(false);
 
   useEffect(() => {
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -90,23 +89,6 @@ export default function Landing() {
     updatePlayback();
     motionPreference.addEventListener('change', updatePlayback);
     return () => motionPreference.removeEventListener('change', updatePlayback);
-  }, []);
-
-  useEffect(() => {
-    const section = aiSectionRef.current;
-    if (!section) return;
-    if (!('IntersectionObserver' in window)) {
-      setAiVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setAiVisible(true);
-        observer.disconnect();
-      }
-    }, { threshold: 0.25 });
-    observer.observe(section);
-    return () => observer.disconnect();
   }, []);
 
   return (
@@ -211,56 +193,7 @@ export default function Landing() {
 
       <WorkspaceJourney />
 
-      {/* ── AI review workflow ──────────────────────────────────────── */}
-      <section ref={aiSectionRef} className="bg-[#f7f7f2] px-4 py-16 sm:px-6 sm:py-20">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[#123d31] text-white shadow-[0_24px_60px_rgba(18,61,49,0.2)]">
-          <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-brand-400/15 blur-3xl" aria-hidden="true" />
-          <div className="relative grid gap-10 p-7 sm:p-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-16 lg:p-16">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-300">Thoughtful automation</p>
-              <h2 className="mt-4 max-w-md font-display text-3xl font-semibold leading-tight sm:text-4xl">
-                AI gives the insight. You make the call.
-              </h2>
-              <p className="mobile-secondary-copy mt-4 max-w-md text-base leading-relaxed text-white/75">
-                AI highlights eligibility checks and risk summaries — the final decision is always yours.
-              </p>
-            </div>
-
-            <div className="relative rounded-[1.5rem] border border-white/15 bg-white/[0.07] p-4 shadow-inner sm:p-6" aria-label="Illustration of an application review workflow">
-              <div className="mb-5 border-b border-white/15 pb-4">
-                <span className="text-sm font-semibold">Application review</span>
-              </div>
-              <div className="relative space-y-3">
-                <div className="ai-flow-track absolute bottom-8 left-5 top-8 w-px bg-white/15 sm:left-6" aria-hidden="true">
-                  <span className={aiVisible ? 'ai-flow-travel' : 'hidden'} />
-                </div>
-                {[
-                  { icon: 'file' as IconName, step: '01', title: 'Application received', detail: 'Documents unified in one place', tone: 'text-white/70' },
-                  { icon: 'sparkles' as IconName, step: '02', title: 'AI prepares insights', detail: 'Instant scoring and risk flags', tone: 'text-brand-300' },
-                  { icon: 'key' as IconName, step: '03', title: 'You review & decide', detail: 'Full control remains with you', tone: 'text-white' },
-                ].map((item, index) => (
-                  <div
-                    key={item.step}
-                    className={`relative flex items-center gap-4 rounded-xl border border-white/10 bg-[#174b3a] p-3 sm:p-4 ${aiVisible ? 'ai-flow-enter' : 'opacity-0'}`}
-                    style={{ animationDelay: `${index * 180}ms` }}
-                  >
-                    <span className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 ${item.tone} sm:h-12 sm:w-12`}>
-                      <Icon name={item.icon} size={23} strokeWidth={1.7} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold sm:text-base">{item.title}</span>
-                      <span className="mobile-secondary-copy block text-xs text-white/60 sm:text-sm">{item.detail}</span>
-                    </span>
-                    <span className="self-start text-xs font-medium tabular-nums text-white/35">{item.step}</span>
-                    {index === 1 && <span className={aiVisible ? 'ai-flow-scan' : 'hidden'} aria-hidden="true" />}
-                  </div>
-                ))}
-              </div>
-              <p className="mobile-secondary-copy mt-5 text-center text-xs text-white/55">The AI advises. The owner decides.</p>
-            </div>
-          </div>
-        </div>
-      </section>
+      <ApplicationReviewJourney />
 
       <LandingFooter />
     </div>

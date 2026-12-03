@@ -88,8 +88,8 @@ const roles: RoleConfig[] = [
 const pinQuery = '(min-width: 56rem) and (min-height: 36rem), (min-height: 42rem)';
 
 function roleAt(progress: number) {
-  if (progress < 0.45) return 0;
-  return progress < 0.73 ? 1 : 2;
+  if (progress < 0.59) return 0;
+  return progress < 0.8 ? 1 : 2;
 }
 
 export default function WorkspaceJourney() {
@@ -99,7 +99,8 @@ export default function WorkspaceJourney() {
   const visualRef = useRef<HTMLDivElement>(null);
   const roleRefs = useRef<(HTMLDivElement | null)[]>([]);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
-  const opening = useTransform(scrollYProgress, [0.02, 0.35], [0, 1]);
+  const opening = useTransform(scrollYProgress, [0.02, 0.29], [0, 1]);
+  const reveal = useTransform(scrollYProgress, [0.32, 0.53], [0, 1]);
 
   useMotionValueEvent(scrollYProgress, 'change', (value) => {
     if (pinned) setActive(roleAt(value));
@@ -170,7 +171,7 @@ export default function WorkspaceJourney() {
 
           <div className="workspace-stages">
             <div ref={visualRef} className="workspace-visual">
-              <MacbookScroll className="workspace-laptop" openingProgress={opening}>
+              <MacbookScroll className="workspace-laptop" openingProgress={opening} revealProgress={pinned ? reveal : undefined}>
                 {roles.map(({ title, dashboard }, index) => (
                   <img
                     key={title}
