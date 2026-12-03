@@ -165,6 +165,7 @@ $RECYCLE.BIN/
 .~lock.*#
 
 # ── Misc project artifacts ────────────────────────────────────
+/graphify-out/
 tmp/
 temp/
 scratch/

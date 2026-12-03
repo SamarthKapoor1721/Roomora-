@@ -1,0 +1,302 @@
+.workspace-journey {
+  --workspace-gutter: clamp(1rem, 3.8vw, 4.25rem);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border-top: 1px solid #a9d5b12b;
+  background: linear-gradient(150deg, #112b22, #0b211b 56%, #081a15);
+  color: #f1f8f2;
+}
+
+.workspace-layout {
+  width: min(100%, 100rem);
+  margin-inline: auto;
+  padding-inline: var(--workspace-gutter);
+}
+
+.workspace-journey[data-pinned] {
+  min-height: calc(100dvh + clamp(72rem, 174svh, 112rem));
+}
+
+[data-pinned] > .workspace-frame {
+  position: sticky;
+  top: 0;
+  display: grid;
+  min-height: 100dvh;
+  align-items: center;
+  padding-block: clamp(1rem, 3svh, 2.5rem);
+}
+
+.workspace-intro {
+  padding-block-start: clamp(3rem, 8svh, 6rem);
+}
+
+.workspace-intro > p {
+  color: #a9d892;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.workspace-intro h2 {
+  margin-top: 0.75rem;
+  font-size: clamp(1.75rem, 2.85vw, 2.8rem);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.workspace-visual {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  margin-inline: calc(-1 * var(--workspace-gutter));
+  padding: 1.1rem var(--workspace-gutter) 1rem;
+  background: linear-gradient(#102a21 86%, #102a2100);
+}
+
+.workspace-visual::before {
+  position: absolute;
+  z-index: -1;
+  inset: 22% 12%;
+  border-radius: 50%;
+  background-color: var(--workspace-light);
+  opacity: 0.14;
+  filter: blur(clamp(2.5rem, 6vw, 7rem));
+  transition: background-color 280ms ease-out;
+  pointer-events: none;
+  content: '';
+}
+
+.workspace-laptop {
+  max-width: min(34rem, 60svh);
+}
+
+.workspace-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #f7f7f2;
+  object-fit: contain;
+  opacity: 1;
+}
+
+.workspace-screen[aria-hidden='true'] {
+  opacity: 0;
+}
+
+.workspace-roles {
+  padding-block-end: clamp(3rem, 8svh, 6rem);
+}
+
+.workspace-role {
+  display: grid;
+  min-height: clamp(21rem, 57svh, 32rem);
+  align-items: center;
+  padding-block: 1.75rem;
+}
+
+.workspace-role + .workspace-role {
+  border-top: 1px solid #d9efda2b;
+}
+
+.workspace-role-name {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--role-accent);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.workspace-role h3 {
+  margin-top: 0.65rem;
+  font-size: clamp(1.75rem, 3vw, 2.75rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.07;
+  text-wrap: balance;
+}
+
+.workspace-role-summary {
+  max-width: 36ch;
+  margin-top: 0.7rem;
+  color: #c3d2c8;
+  font-size: clamp(0.95rem, 1.3vw, 1.125rem);
+  line-height: 1.5;
+}
+
+.workspace-features {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 1.35rem;
+  color: #e2ece6;
+  font-size: clamp(0.85rem, 1.05vw, 1rem);
+  line-height: 1.4;
+}
+
+.workspace-features li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.workspace-features svg {
+  flex: none;
+  color: var(--role-accent);
+}
+
+.workspace-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d9efda2b;
+  color: #e2ece6;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.workspace-metric-value {
+  color: var(--role-accent);
+  font-size: clamp(1.8rem, 2.9vw, 2.5rem);
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.workspace-metric-detail {
+  color: #a7bdb0;
+  font-size: 0.75rem;
+}
+
+[data-pinned] .workspace-intro {
+  padding-block-start: 0;
+}
+
+[data-pinned] .workspace-stages {
+  display: grid;
+  gap: 0.9rem;
+  padding-top: 0.85rem;
+}
+
+[data-pinned] .workspace-visual {
+  position: relative;
+  height: auto;
+  margin-inline: 0;
+  padding: 0;
+  background: transparent;
+}
+
+[data-pinned] .workspace-laptop {
+  max-width: min(31rem, 52svh);
+}
+
+[data-pinned] .workspace-roles {
+  display: grid;
+  padding-block-end: 0;
+}
+
+[data-pinned] .workspace-role {
+  min-height: 0;
+  grid-area: 1 / 1;
+  align-self: start;
+  padding-block: 0;
+  border: 0;
+}
+
+[data-pinned] .workspace-role[aria-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(0.35rem);
+}
+
+[data-pinned] .workspace-role[aria-hidden='false'] {
+  transition: opacity 230ms ease-out, transform 230ms ease-out;
+}
+
+@media (max-width: 55.999rem) {
+  [data-pinned] .workspace-role-summary {
+    margin-top: 0.5rem;
+  }
+
+  [data-pinned] .workspace-features {
+    gap: 0.5rem;
+    margin-block: 1rem;
+  }
+
+  [data-pinned] .workspace-metric {
+    padding-top: 0.75rem;
+  }
+}
+
+@media (min-width: 56rem) {
+  .workspace-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
+    column-gap: clamp(2rem, 4.5vw, 5rem);
+  }
+
+  [data-pinned] .workspace-layout {
+    row-gap: clamp(1.5rem, 3.7svh, 2.5rem);
+  }
+
+  .workspace-intro {
+    grid-area: 1 / 1;
+  }
+
+  [data-pinned] .workspace-intro {
+    align-self: end;
+  }
+
+  .workspace-stages {
+    display: contents;
+  }
+
+  [data-pinned] .workspace-stages {
+    display: contents;
+  }
+
+  .workspace-roles {
+    grid-area: 2 / 1;
+  }
+
+  .workspace-role {
+    min-height: max(26rem, 64svh);
+  }
+
+  .workspace-visual {
+    height: 100svh;
+    grid-area: 1 / 2 / span 2;
+    align-self: start;
+    margin-inline: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .workspace-laptop {
+    max-width: min(65rem, calc(120svh - 2.5rem));
+  }
+
+  [data-pinned] .workspace-visual {
+    align-self: center;
+  }
+
+  [data-pinned] .workspace-laptop {
+    max-width: min(61rem, 130svh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-visual::before,
+  [data-pinned] .workspace-role[aria-hidden='false'] {
+    transition: none;
+  }
+}

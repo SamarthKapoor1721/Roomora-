@@ -1,0 +1,212 @@
+.workflow-journey {
+  --workflow-card-width: min(76vw, 46svh, 27rem);
+  --workflow-pitch: 91%;
+  background: linear-gradient(180deg, #fff 0%, #f2f5ef 58%, #e8ece3 100%);
+  color: #162b23;
+}
+
+.workflow-frame {
+  display: grid;
+  gap: 2rem;
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+
+.workflow-heading {
+  padding-inline: 1rem;
+  text-align: center;
+}
+
+.workflow-heading > p {
+  color: #3f7130;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.workflow-heading h2 {
+  margin: 0.6rem auto 0;
+  font-size: clamp(1.85rem, 4vw, 3.75rem);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+
+.workflow-stage {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  padding-inline: 1rem;
+}
+
+.workflow-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: min(100%, 27rem);
+  aspect-ratio: 4 / 5;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: clamp(1rem, 2.5vw, 1.75rem);
+  border: 1px solid color-mix(in srgb, var(--card-light) 46%, var(--card-shade));
+  border-radius: clamp(1rem, 2.3vw, 1.7rem);
+  background:
+    radial-gradient(ellipse 75% 85% at 118% 87%, color-mix(in srgb, var(--card-light) 67%, transparent), transparent),
+    radial-gradient(ellipse 70% 34% at 5% 105%, color-mix(in srgb, var(--card-light) 25%, transparent), transparent),
+    linear-gradient(155deg, var(--card-shade) 40%, #0a171b 100%);
+  box-shadow: 0 25px 60px -26px #142c2399, inset 0 0 1rem #ffffff18;
+  color: #fff;
+}
+
+.workflow-card-photo {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 18%;
+  mask-image: linear-gradient(#000 22%, transparent 96%);
+  opacity: 0.81;
+}
+
+.workflow-card-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.workflow-card-photo::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(178deg, #0b151a9c, transparent 42%, var(--card-shade));
+  content: '';
+}
+
+.workflow-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: clamp(0.7rem, 1.1vw, 0.8rem);
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.workflow-card-top > span:first-child,
+.workflow-card-icon {
+  display: grid;
+  min-height: 2.25rem;
+  place-items: center;
+  padding-inline: 0.75rem;
+  border: 1px solid #ffffff40;
+  border-radius: 99px;
+  background: #0a161bd9;
+}
+
+.workflow-card-icon {
+  width: 2.25rem;
+  padding-inline: 0;
+  color: var(--card-light);
+}
+
+.workflow-card-detail {
+  position: absolute;
+  right: 9%;
+  bottom: 32%;
+  width: 27%;
+  aspect-ratio: 1;
+  border: 1px solid #ffffffa8;
+  border-radius: 0.7rem;
+  box-shadow: 0 10px 36px #0b191da0, 0 0 1.2rem color-mix(in srgb, var(--card-light) 35%, transparent);
+  object-fit: cover;
+  transform: rotate(8deg);
+}
+
+.workflow-card-copy {
+  position: relative;
+  text-shadow: 0 1px 0.85rem #080f14;
+}
+
+.workflow-card-copy h3 {
+  font-size: clamp(1.55rem, 4.5vw, 2.8rem);
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+
+.workflow-card-copy p {
+  max-width: 29ch;
+  margin-top: 0.6rem;
+  color: #f0f5f3;
+  font-size: clamp(0.875rem, 1.45vw, 1.08rem);
+  line-height: 1.45;
+}
+
+.workflow-journey[data-pinned] {
+  min-height: calc(100dvh + var(--workflow-length) * clamp(10rem, 28svh, 19rem));
+}
+
+[data-pinned] > .workflow-frame {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding-block: clamp(1.3rem, 3.5svh, 2.6rem) clamp(0.9rem, 2.75svh, 1.85rem);
+}
+
+[data-pinned] .workflow-stage {
+  position: relative;
+  align-items: center;
+  overflow: clip;
+  padding-inline: 0;
+  perspective: clamp(36rem, 90vw, 80rem);
+}
+
+[data-pinned] .workflow-stage::before,
+[data-pinned] .workflow-stage::after {
+  position: absolute;
+  left: 50%;
+  width: min(58vw, 50rem);
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--workflow-light), transparent 69%);
+  opacity: 0.55;
+  filter: blur(18px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  content: '';
+}
+
+[data-pinned] .workflow-stage::before {
+  top: 5%;
+}
+
+[data-pinned] .workflow-stage::after {
+  bottom: 3%;
+}
+
+[data-pinned] .workflow-card {
+  width: var(--workflow-card-width);
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 640px) {
+  .workflow-journey {
+    --workflow-card-width: min(42vw, 46svh, 27rem);
+    --workflow-pitch: 120%;
+  }
+
+  .workflow-journey:not([data-pinned]) .workflow-stage {
+    width: min(100%, 59rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  [data-pinned] .workflow-card-copy p {
+    margin-top: 0.4rem;
+  }
+}
