@@ -1,3 +1,31 @@
+.landing-header {
+  --nav-inset: max(1rem, env(safe-area-inset-right));
+  --sign-in-width: 5rem;
+  --nav-action-gap: 0.5rem;
+}
+
+.landing-nav {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: calc(var(--nav-inset) + var(--sign-in-width) + var(--nav-action-gap));
+}
+
+.landing-sign-in {
+  top: max(0.625rem, env(safe-area-inset-top));
+  right: var(--nav-inset);
+  width: var(--sign-in-width);
+}
+
+@media (min-width: 640px) {
+  .landing-header {
+    --nav-inset: max(1.5rem, env(safe-area-inset-right));
+    --sign-in-width: 6rem;
+    --nav-action-gap: 0.75rem;
+  }
+
+  .landing-nav { padding-left: max(1.5rem, env(safe-area-inset-left)); }
+  .landing-sign-in { top: max(0.5rem, env(safe-area-inset-top)); }
+}
+
 @media (max-width: 767px) {
   .landing-page .mobile-secondary-copy { display: none; }
 }

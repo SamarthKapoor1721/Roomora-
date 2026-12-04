@@ -70,7 +70,10 @@ Guards (`applicationsService.apply`):
 | `room.status === INACTIVE` | `409` — "This room is not available" |
 | Tenant already has an **active** application for this room | `409` — one active application per room |
 | Tenant already assigned to this room | `409` |
-| `occupants > room.capacity` | `400` |
+| Requested occupants exceed the available spots | `400` |
+| No spots remain in the room | `409` |
+
+The occupant dropdown uses the available spots after active households are counted, up to the room's roommate limit. The API checks availability again when the tenant saves the application and when the owner approves it.
 
 `foodOptIn` is forced to `false` if food is not effectively enabled for the room.
 
@@ -82,17 +85,14 @@ Audit: `application.create`.
 
 ## Step 3 — Upload documents `[TENANT]`
 
-The tenant chooses a total of **3–10 proof files** in the application’s document
-panel. `PATCH /tenant/applications/:id` accepts `{ "plannedProofCount": 4 }` while
-it is a draft. New applications default to three. The chosen total is saved on
-the application, survives refresh, and cannot be lowered below the files already
-uploaded. Include at least one PDF each for identity, address and income; extra
-files may support the same category or another supporting-document type.
+The tenant uploads identity, address and income proof directly from each row in
+**Submit documents**. Each type requires at least one PDF. Additional PDFs can
+support a required proof or be uploaded using **Add optional document**.
 
 The file picker accepts multiple PDFs for the selected type. Each file uses the
-upload route below. Successful files are removed from the selection; a failed
-file and unattempted files remain selected for retry. Uploads, removals and
-screening submission serialize changes on the application to preserve its count.
+upload route below. If an upload fails, the tenant can retry the failed and
+unattempted files. Uploads, removals and screening submission serialize changes
+on the application.
 
 `POST /tenant/applications/:id/documents` — `multipart/form-data`
 
@@ -105,9 +105,9 @@ Upload security (`middleware/upload.ts`): PDF MIME, `.pdf` extension and file he
 checks, size cap, random stored filename, client filename checked for `..` / `/`. Stored under
 `uploads/application-documents/`, served read-only from `/uploads/<path>`.
 
-Guards: uploads are allowed only in `DOCS_PENDING` or `SUBMITTED`, and only up to
-the selected file count (ten for legacy drafts with no saved count). Rejected
-uploads are removed from storage. Documents are locked once screening starts.
+Uploads are allowed in `DOCS_PENDING` or `SUBMITTED`, with a maximum of ten files.
+One space is reserved for each missing required proof. Rejected uploads are
+removed from storage. Documents are locked once screening starts.
 
 `DELETE /tenant/applications/:id/documents/:docId` — allowed only **before** screening
 starts (blocked once status is `UNDER_AI_REVIEW` or later).
@@ -119,16 +119,12 @@ Each document starts `verification = PENDING`; AI screening may move it to
 
 `POST /tenant/applications/:id/submit`
 
-Preconditions (`submitForScreening`):
-
-- The number of uploaded PDFs must reach `plannedProofCount` (three for legacy applications without a saved count).
-
 | Check | Result |
 | --- | --- |
 | Status not `DOCS_PENDING` or `SUBMITTED` | `409` |
 | Missing any of `ID_PROOF`, `ADDRESS_PROOF`, `INCOME_PROOF` | `400` — "Upload all required documents before screening. Missing: …" |
 
-On success:
+On success, the application records the actual PDF count in `plannedProofCount` for the screening report.
 
 ```
 Application: DOCS_PENDING → UNDER_AI_REVIEW

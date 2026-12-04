@@ -10,7 +10,7 @@ import { prisma } from '../../lib/prisma';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { validate } from '../../middleware/validate';
-import { registerSchema } from '../auth/auth.schema';
+import { isGmail, signupSchema } from '../auth/auth.schema';
 import { resetTenantForAllocation } from './admin.service';
 
 export const adminRoutes = Router();
@@ -61,7 +61,7 @@ adminRoutes.post('/users/:id/reset-tenant', asyncHandler(async (req, res) => {
   ok(res, result);
 }));
 
-const createUserSchema = registerSchema.extend({ role: z.enum(['OWNER', 'TENANT']) });
+const createUserSchema = signupSchema.extend({ role: z.enum(['OWNER', 'TENANT']) });
 adminRoutes.post('/users', validate({ body: createUserSchema }), asyncHandler(async (req, res) => {
   const input = req.body as z.infer<typeof createUserSchema>;
   if (await prisma.user.findUnique({ where: { email: input.email } })) throw conflict('An account with this email already exists');
@@ -89,6 +89,9 @@ adminRoutes.patch('/users/:id', validate({ body: editUserSchema }), asyncHandler
   if (!target) throw notFound('User not found');
   if (target.role === 'SUPER_ADMIN' || target.id === req.user!.id) throw forbidden('Super admin accounts cannot be edited here');
   const input = req.body as z.infer<typeof editUserSchema>;
+  if ((input.email !== target.email || input.role !== target.role) && input.role !== 'STAFF' && !isGmail(input.email)) {
+    throw badRequest('Enter an @gmail.com address for tenant and property owner accounts');
+  }
   if (input.email !== target.email) {
     if (target.googleId) throw conflict('Google-linked account email cannot be changed');
     if (await prisma.user.findUnique({ where: { email: input.email } })) throw conflict('An account with this email already exists');

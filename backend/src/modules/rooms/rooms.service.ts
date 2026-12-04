@@ -25,6 +25,20 @@ function deriveStatus(occupantCount: number, capacity: number, current: string):
   return 'OCCUPIED';
 }
 
+export const activeRoomOccupancy = {
+  where: { isActive: true }, select: { application: { select: { occupants: true } } },
+} satisfies Prisma.Room$assignmentsArgs;
+
+function occupiedRoomSpots(assignments: { application: { occupants: number } | null }[]) {
+  return assignments.reduce((total, assignment) => total + Math.max(1, assignment.application?.occupants ?? 1), 0);
+}
+
+export function remainingApplicationSpots(room: {
+  capacity: number; roommatesLimit: number; assignments: Parameters<typeof occupiedRoomSpots>[0];
+}) {
+  return Math.max(0, Math.min(room.capacity, room.roommatesLimit) - occupiedRoomSpots(room.assignments));
+}
+
 export const roomsService = {
   assertOwner: ownerRoomOrThrow,
 
@@ -152,6 +166,7 @@ export const roomsService = {
         orderBy: { updatedAt: 'desc' },
         include: {
           images: imageSelect,
+          assignments: activeRoomOccupancy,
           property: {
             select: {
               id: true, name: true, city: true, state: true, addressLine1: true,
@@ -176,7 +191,8 @@ export const roomsService = {
         securityDeposit: Number(r.securityDeposit),
         capacity: r.capacity,
         roommatesLimit: r.roommatesLimit,
-        spotsAvailable: Math.max(0, r.capacity - r.occupantCount),
+        spotsAvailable: Math.max(0, r.capacity - occupiedRoomSpots(r.assignments)),
+        applicationSpotsAvailable: remainingApplicationSpots(r),
         amenities: r.amenities,
         food,
         images: r.images.map(publicImage),
@@ -197,7 +213,7 @@ export const roomsService = {
   async browseOne(id: string) {
     const room = await prisma.room.findFirst({
       where: { id, status: { not: 'INACTIVE' }, property: { isActive: true, owner: { isActive: true } } },
-      include: { images: imageSelect, property: { include: { images: imageSelect } } },
+      include: { images: imageSelect, assignments: activeRoomOccupancy, property: { include: { images: imageSelect } } },
     });
     if (!room) return null;
     return {
@@ -210,7 +226,8 @@ export const roomsService = {
       securityDeposit: Number(room.securityDeposit),
       capacity: room.capacity,
       roommatesLimit: room.roommatesLimit,
-      spotsAvailable: Math.max(0, room.capacity - room.occupantCount),
+      spotsAvailable: Math.max(0, room.capacity - occupiedRoomSpots(room.assignments)),
+      applicationSpotsAvailable: remainingApplicationSpots(room),
       amenities: room.amenities,
       food: effectiveFood(room, room.property),
       images: room.images.map(publicImage),

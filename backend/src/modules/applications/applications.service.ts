@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { notify } from '../../lib/notify';
 import { parsePage } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
-import { effectiveFood } from '../rooms/rooms.service';
+import { activeRoomOccupancy, effectiveFood, remainingApplicationSpots } from '../rooms/rooms.service';
 import { assignmentsService } from '../assignments/assignments.service';
 import { MAX_PROOF_COUNT, REQUIRED_DOCUMENTS } from './applications.schema';
 import { proofSubmissionReceipt } from './proofSubmission';
@@ -21,6 +21,12 @@ const ACTIVE_STATUSES: Prisma.ApplicationWhereInput['status'][] = [
   'AI_COMPLETE',
   'OWNER_REVIEW',
 ];
+
+function checkApplicationOccupants(room: Parameters<typeof remainingApplicationSpots>[0], occupants: number) {
+  const remaining = remainingApplicationSpots(room);
+  if (!remaining) throw conflict('No spots remain in this room.');
+  if (occupants > remaining) throw badRequest(`Only ${remaining} ${remaining === 1 ? 'spot is' : 'spots are'} available in this room.`);
+}
 
 async function draftTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   try { return await prisma.$transaction(work); }
@@ -37,7 +43,7 @@ export const applicationsService = {
   async apply(tenantId: string, input: Record<string, unknown>) {
     const room = await prisma.room.findUnique({
       where: { id: input.roomId as string },
-      include: { property: true },
+      include: { property: true, assignments: activeRoomOccupancy },
     });
     if (!room) throw notFound('Room not found');
     if (!room.applicationsOpen) throw conflict('Applications are not open for this room');
@@ -57,9 +63,7 @@ export const applicationsService = {
     });
     if (alreadyAssigned) throw conflict('You are already assigned to this room');
 
-    if ((input.occupants as number) > room.capacity) {
-      throw badRequest(`Requested occupants exceed room capacity (${room.capacity})`);
-    }
+    checkApplicationOccupants(room, (input.occupants as number) ?? 1);
 
     const food = effectiveFood(room, room.property);
     const foodOptIn = food.foodEnabled ? Boolean(input.foodOptIn) : false;
@@ -110,6 +114,10 @@ export const applicationsService = {
     const hasFamilyMembers = (input.hasFamilyMembers as boolean | undefined) ?? app.hasFamilyMembers;
     const familyDetails = (input.familyDetails as string | undefined) ?? app.familyDetails;
     const occupants = (input.occupants as number | undefined) ?? app.occupants;
+    if (input.occupants !== undefined) {
+      const room = await prisma.room.findUniqueOrThrow({ where: { id: app.roomId }, include: { assignments: activeRoomOccupancy } });
+      checkApplicationOccupants(room, occupants);
+    }
     if (hasFamilyMembers && (!familyDetails || familyDetails.trim().length < 10 || occupants < 2)) {
       throw badRequest('Describe the family members moving in and include them in the occupant count');
     }
@@ -184,11 +192,16 @@ export const applicationsService = {
         if (!app) throw notFound('Application not found');
         if (app.tenantId !== tenantId) throw forbidden('This is not your application');
         if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) throw conflict('Documents are locked once screening has started');
-        // Serialize uploads on the application so parallel requests cannot exceed its count.
+        // Serialize uploads so parallel requests cannot use the same remaining slots.
         await tx.application.update({ where: { id }, data: { updatedAt: new Date() } });
-        const count = await tx.applicationDocument.count({ where: { applicationId: id } });
-        const limit = app.plannedProofCount ?? MAX_PROOF_COUNT;
-        if (count >= limit) throw badRequest(`You have uploaded ${count} proofs. Increase your proof count before adding more.`);
+        const documents = await tx.applicationDocument.findMany({
+          where: { applicationId: id }, select: { type: true, mimeType: true },
+        });
+        if (documents.length >= MAX_PROOF_COUNT) throw badRequest(`You can upload up to ${MAX_PROOF_COUNT} documents. Remove a file to make room.`);
+        const providedTypes = new Set<string>(documents.filter((doc) => doc.mimeType === 'application/pdf').map((doc) => doc.type));
+        providedTypes.add(type);
+        const slotsNeeded = REQUIRED_DOCUMENTS.filter((required) => !providedTypes.has(required)).length;
+        if (documents.length + 1 + slotsNeeded > MAX_PROOF_COUNT) throw badRequest('Upload the missing required proofs first.');
         return tx.applicationDocument.create({ data: {
           applicationId: id, type: type as never, originalName: file.originalname,
           storedName: file.filename, mimeType: file.mimetype, sizeBytes: file.size, path: relPath,
@@ -221,13 +234,11 @@ export const applicationsService = {
       const app = await tx.application.findFirst({ where: { id, tenantId }, include: { documents: true } });
       if (!app) throw notFound('Application not found');
       if (!['DOCS_PENDING', 'SUBMITTED'].includes(app.status)) throw conflict(`Application cannot be screened from status ${app.status}`);
-      const submittedCount = app.documents.filter((d) => d.mimeType === 'application/pdf').length;
-      const plannedCount = app.plannedProofCount ?? REQUIRED_DOCUMENTS.length;
-      if (submittedCount < plannedCount) throw badRequest(`You chose ${plannedCount} proofs but uploaded ${submittedCount}. Upload the remaining files or change your proof count.`);
-      const providedTypes = new Set(app.documents.filter((d) => d.mimeType === 'application/pdf').map((d) => d.type));
-      const missing = REQUIRED_DOCUMENTS.filter((r) => !providedTypes.has(r as never));
+      const pdfs = app.documents.filter((doc) => doc.mimeType === 'application/pdf');
+      const providedTypes = new Set(pdfs.map((doc) => doc.type));
+      const missing = REQUIRED_DOCUMENTS.filter((type) => !providedTypes.has(type));
       if (missing.length > 0) throw badRequest(`Upload all required documents before screening. Missing: ${missing.join(', ')}`);
-      await tx.application.update({ where: { id }, data: { status: 'UNDER_AI_REVIEW' } });
+      await tx.application.update({ where: { id }, data: { status: 'UNDER_AI_REVIEW', plannedProofCount: pdfs.length } });
     });
 
     // Run AI screening (eligibility + doc verification + summary). Non-blocking
@@ -269,7 +280,7 @@ export const applicationsService = {
     const app = await prisma.application.findFirst({
       where: { id, tenantId },
       include: {
-        room: { include: { property: true } },
+        room: { include: { property: true, assignments: activeRoomOccupancy } },
         documents: true,
         eligibility: true,
         docVerification: true,
@@ -278,8 +289,12 @@ export const applicationsService = {
       },
     });
     if (!app) throw notFound('Application not found');
-    const { assignments, ...result } = app;
-    return { ...result, assignment: assignments[0] ?? null };
+    const { assignments, room: { assignments: activeAssignments, ...room }, ...result } = app;
+    return {
+      ...result,
+      room: { ...room, applicationSpotsAvailable: remainingApplicationSpots({ ...room, assignments: activeAssignments }) },
+      assignment: assignments[0] ?? null,
+    };
   },
 
   // ---------- Owner reads ----------

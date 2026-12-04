@@ -39,7 +39,7 @@ Owners set criteria in **Properties → Edit property** or when adding a propert
 
 | Criterion | Available points |
 | --- | ---: |
-| Submitted files against the planned count and required category coverage (lower fraction) | 10 |
+| Required category coverage and submitted files against the recorded count (lower fraction) | 10 |
 | Fraction of all submitted files that passed content checks | 20 |
 | Name matches across the three required proof types, ignoring case | 10 |
 | Address and date of birth confirmed on their respective proofs | 5 each |

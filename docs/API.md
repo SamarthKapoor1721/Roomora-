@@ -11,9 +11,12 @@ Auth: `Authorization: Bearer <accessToken>` on every route except `/auth/*` and 
 
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
-| POST | `/auth/register` | `email, password, fullName, role?(OWNER\|TENANT)` | self-service; STAFF not allowed |
+| POST | `/auth/register` | `email, password, fullName, role?(OWNER\|TENANT)` | sends a code to a Gmail address and returns a `challengeId` |
+| POST | `/auth/register/google` | `credential, role?(OWNER\|TENANT)` | starts signup for a verified Gmail Google account |
+| POST | `/auth/register/resend` | `challengeId` | sends a replacement code after the resend delay |
+| POST | `/auth/register/verify` | `challengeId, code` | creates the account and returns a session, or returns `409 ACCOUNT_EXISTS` with the saved role |
 | POST | `/auth/login` | `email, password` | returns `accessToken, refreshToken, user` |
-| POST | `/auth/google` | `credential, role?(OWNER\|TENANT)` | verifies a Google ID token and returns a session |
+| POST | `/auth/google` | `credential` | signs in a registered Google account or an allowlisted administrator |
 | POST | `/auth/google/link` | `credential` | authenticated user links a matching Google account |
 | POST | `/auth/refresh` | `refreshToken` | rotates the refresh token |
 | POST | `/auth/logout` | `refreshToken` | revokes one session |
@@ -107,15 +110,15 @@ Answers only from real DB data retrieved by deterministic tools.
 
 | Path | Notes |
 | --- | --- |
-| `GET /tenant/rooms` | browse open rooms (`?city=&minRent=&maxRent=&foodEnabled=`) |
+| `GET /tenant/rooms` | browse rooms with `applicationSpotsAvailable`, based on remaining capacity and the roommate limit (`?city=&minRent=&maxRent=&foodEnabled=`) |
 | `GET /tenant/rooms/:id` | one open room |
 | `POST /tenant/applications` | `{ roomId, applicantName, dateOfBirth, currentAddress, monthlyIncome?, employmentStatus?, employerName?, moveInDate?, occupants?, hasPets?, smoker?, notes?, foodOptIn? }` |
 | `GET /tenant/applications` · `GET /tenant/applications/:id` | |
-| `PATCH /tenant/applications/:id` | edit while `DOCS_PENDING`; `plannedProofCount` selects 3–10 proof files |
+| `PATCH /tenant/applications/:id` | edit draft application details |
 | `POST /tenant/applications/:id/withdraw` | |
-| `POST /tenant/applications/:id/documents` | multipart PDF `file` + `type` |
+| `POST /tenant/applications/:id/documents` | multipart PDF `file` + `type`, up to 10 files with space reserved for required proofs |
 | `DELETE /tenant/applications/:id/documents/:docId` | before screening |
-| `POST /tenant/applications/:id/submit` | runs AI screening → `OWNER_REVIEW` |
+| `POST /tenant/applications/:id/submit` | requires identity, address and income PDFs, then runs AI screening → `OWNER_REVIEW` |
 | `GET /tenant/roommates` | |
 | `GET /tenant/leases` · `GET /tenant/leases/:id` | |
 | `GET /tenant/payments` (`?status=`) | |

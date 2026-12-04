@@ -4,6 +4,10 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.$runCommandRaw({
+    createIndexes: 'SignupVerification',
+    indexes: [{ key: { expiresAt: 1 }, name: 'SignupVerification_expiry', expireAfterSeconds: 0 }],
+  });
   // MongoDB's ordinary unique indexes permit only one null/missing value.
   // Manual assignments have no application, so uniqueness applies only to strings.
   await prisma.$runCommandRaw({

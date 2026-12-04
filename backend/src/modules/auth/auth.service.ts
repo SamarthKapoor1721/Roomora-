@@ -11,9 +11,23 @@ import {
 } from '../../lib/auth';
 import { badRequest, conflict, forbidden, unauthorized } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
-import type { GoogleInput, LoginInput, RegisterInput } from './auth.schema';
+import { isGmail, type GoogleInput, type LoginInput, type RegisterInput } from './auth.schema';
+import { beginSignup, existingAccount, findSignupAccount, resendSignup, verifySignup } from './signupVerification';
 
 const googleClient = new OAuth2Client();
+
+async function verifiedGoogleAccount(credential: string) {
+  if (!env.googleClientId) throw badRequest('Google sign-in is not configured');
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: env.googleClientId });
+    payload = ticket.getPayload();
+  } catch {
+    throw unauthorized('Invalid Google credential');
+  }
+  if (!payload?.sub || !payload.email || !payload.email_verified) throw unauthorized('Google email must be verified');
+  return { id: payload.sub, email: payload.email.toLowerCase(), name: payload.name };
+}
 
 interface SessionMeta {
   userAgent?: string;
@@ -46,6 +60,9 @@ async function issueSession(
   user: { id: string; email: string; role: Role; fullName: string },
   meta: SessionMeta,
 ) {
+  if ((user.role === 'TENANT' || user.role === 'OWNER') && !isGmail(user.email)) {
+    throw forbidden('Tenant and property owner accounts require a Gmail address. Contact support to update your account.');
+  }
   const accessToken = signAccessToken({
     sub: user.id,
     email: user.email,
@@ -66,19 +83,23 @@ async function issueSession(
 }
 
 export const authService = {
-  async register(input: RegisterInput, meta: SessionMeta) {
-    const existing = await prisma.user.findUnique({ where: { email: input.email } });
-    if (existing) throw conflict('An account with this email already exists');
+  async register(input: RegisterInput) {
+    const { password, ...profile } = input;
+    return beginSignup({ ...profile, passwordHash: await hashPassword(password) });
+  },
 
-    const user = await prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash: await hashPassword(input.password),
-        fullName: input.fullName,
-        phone: input.phone,
-        role: input.role,
-      },
-    });
+  async registerGoogle(input: GoogleInput) {
+    const { id, email, name } = await verifiedGoogleAccount(input.credential);
+    if (!isGmail(email)) throw badRequest('Use an @gmail.com address to create a Roomora account.');
+    const existing = await findSignupAccount(prisma, email, id);
+    if (existing) throw existingAccount(existing.role);
+    return beginSignup({ email, googleId: id, fullName: name || email.split('@')[0], role: input.role });
+  },
+
+  resendSignup,
+
+  async confirmSignup(challengeId: string, code: string, meta: SessionMeta) {
+    const user = await verifySignup(challengeId, code);
     const session = await issueSession(user, meta);
     return { user: toPublicUser(user), ...session };
   },
@@ -91,35 +112,27 @@ export const authService = {
     if (!user || !user.isActive || !user.passwordHash || (user.role === 'SUPER_ADMIN' && !env.superAdminEmails.includes(user.email))) throw unauthorized('Invalid credentials');
     const valid = await verifyPassword(input.password, user.passwordHash);
     if (!valid) throw unauthorized('Invalid credentials');
-
     const session = await issueSession(user, meta);
     return { user: toPublicUser(user), ...session };
   },
 
   async google(input: GoogleInput, meta: SessionMeta) {
-    if (!env.googleClientId) throw badRequest('Google sign-in is not configured');
-    let payload;
-    try {
-      const ticket = await googleClient.verifyIdToken({ idToken: input.credential, audience: env.googleClientId });
-      payload = ticket.getPayload();
-    } catch {
-      throw unauthorized('Invalid Google credential');
-    }
-    if (!payload?.sub || !payload.email || !payload.email_verified) throw unauthorized('Google email must be verified');
-    const email = payload.email.toLowerCase();
+    const { id, email, name } = await verifiedGoogleAccount(input.credential);
     const admin = env.superAdminEmails.includes(email);
-    let user = await prisma.user.findFirst({ where: { googleId: payload.sub } });
+    let user = await prisma.user.findFirst({ where: { googleId: id } });
     if (user && user.email !== email) throw forbidden('Google account email has changed; contact an administrator');
+    const existing = user ?? await prisma.user.findUnique({ where: { email } });
+    if (!admin && existing?.role !== 'STAFF' && !isGmail(email)) throw forbidden('Sign in with an @gmail.com address.');
     if (!user) {
-      const existing = await prisma.user.findUnique({ where: { email } });
       if (existing && !admin) throw conflict('An account with this email already exists. Sign in with its password.');
-      if (existing && existing.googleId && existing.googleId !== payload.sub) throw forbidden('This email is linked to another Google account');
+      if (!existing && !admin) throw badRequest('Create a Roomora account and verify your Gmail before signing in.');
+      if (existing && existing.googleId && existing.googleId !== id) throw forbidden('This email is linked to another Google account');
       if (existing && !existing.isActive) throw forbidden('This account has been disabled');
       if (existing) {
-        user = await prisma.user.update({ where: { id: existing.id }, data: { googleId: payload.sub, role: 'SUPER_ADMIN' } });
+        user = await prisma.user.update({ where: { id: existing.id }, data: { googleId: id, role: 'SUPER_ADMIN' } });
         await prisma.refreshToken.updateMany({ where: { userId: existing.id, OR: [{ revokedAt: null }, { revokedAt: { isSet: false } }] }, data: { revokedAt: new Date() } });
       } else {
-        user = await prisma.user.create({ data: { email, googleId: payload.sub, fullName: payload.name || email.split('@')[0], role: admin ? 'SUPER_ADMIN' : input.role } });
+        user = await prisma.user.create({ data: { email, googleId: id, fullName: name || email.split('@')[0], role: 'SUPER_ADMIN' } });
       }
     }
     if (!user.isActive) throw forbidden('This account has been disabled');

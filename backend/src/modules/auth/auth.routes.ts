@@ -9,14 +9,19 @@ import {
   googleSchema,
   loginSchema,
   refreshSchema,
-  registerSchema,
   setPasswordSchema,
+  signupSchema,
+  signupResendSchema,
+  signupVerifySchema,
 } from './auth.schema';
 
 export const authRoutes = Router();
 authRoutes.use(passwordRecoveryRoutes);
 
-authRoutes.post('/register', authLimiter, validate({ body: registerSchema }), authController.register);
+authRoutes.post('/register', authLimiter, validate({ body: signupSchema }), authController.register);
+authRoutes.post('/register/google', authLimiter, validate({ body: googleSchema }), authController.registerGoogle);
+authRoutes.post('/register/resend', authLimiter, validate({ body: signupResendSchema }), authController.resendSignup);
+authRoutes.post('/register/verify', authLimiter, validate({ body: signupVerifySchema }), authController.confirmSignup);
 authRoutes.post('/login', authLimiter, validate({ body: loginSchema }), authController.login);
 authRoutes.post('/google', authLimiter, validate({ body: googleSchema }), authController.google);
 authRoutes.post('/google/link', authenticate, validate({ body: googleSchema.pick({ credential: true }) }), authController.linkGoogle);

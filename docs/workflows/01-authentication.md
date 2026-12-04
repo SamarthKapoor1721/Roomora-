@@ -30,13 +30,13 @@ sequenceDiagram
 
 ## Registration `[public]`
 
-`POST /auth/register` — body `{ email, password, fullName, phone?, role? }`
+`POST /auth/register` accepts `{ email, password, fullName, phone?, role? }`. The Google signup endpoint, `POST /auth/register/google`, accepts `{ credential, role? }`.
 
-- `role` may only be `OWNER` or `TENANT` (default `TENANT`). `STAFF` is rejected — staff accounts are created by an owner.
-- Password policy: 8–128 chars, at least one lowercase, one uppercase, one digit (`auth.schema.ts`).
-- Email is lowercased and must be unique → `409 CONFLICT` otherwise.
-- On success the user is created and a session is issued immediately (same shape as login).
-- Audit: `auth.register`.
+- Public signup accepts Gmail addresses and the `OWNER` or `TENANT` role. Tenant is the default. Property owners create staff accounts separately.
+- Passwords require at least eight characters, an uppercase letter, a lowercase letter and a digit, with a maximum of 72 bytes.
+- The API sends a six-digit code via Brevo and returns a `challengeId`. Codes expire after 10 minutes and allow five guesses. The API stores a keyed hash of the code.
+- `POST /auth/register/resend` accepts `{ challengeId }` after a one-minute delay. `POST /auth/register/verify` accepts `{ challengeId, code }` and creates the account and session after confirmation. Successful registration records the `auth.register` audit event.
+- An existing account returns `409 ACCOUNT_EXISTS` with its saved role after mailbox confirmation. A valid Google ID token can establish ownership of the Gmail address during Google signup. [Google ID token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
 ## Login `[public]`
 
@@ -44,18 +44,19 @@ sequenceDiagram
 
 - Generic `401` (`Invalid email or password`) whether the email is unknown, the password is wrong, or the account is inactive — no user enumeration.
 - Rate limited: 20 attempts / 15 min / IP (`authLimiter`).
+- Tenant and property owner sign-in requires Gmail. Staff credentials and allowlisted administrator access follow their existing sign-in rules.
 - Returns `{ user, accessToken, refreshToken }`.
 - Audit: `auth.login`.
 
 ## Google sign-in `[public]`
 
-`POST /auth/google` — body `{ credential, role?: "OWNER"|"TENANT" }`
+`POST /auth/google` — body `{ credential }`
 
 - The browser receives an ID token from Google Identity Services. The API uses Google's
   verifier to check the signature, issuer, expiry, and configured audience; the email
   must be verified.
-- New accounts use the selected owner/tenant role. The server ignores the selected role
-  for existing accounts. An email in `SUPER_ADMIN_EMAILS` receives the super admin role.
+- New tenant and owner accounts start at **Get started** and complete Gmail verification.
+  An email in `SUPER_ADMIN_EMAILS` receives the super admin role through sign-in.
 - An existing password account with the same email is only linked automatically when
   that email is in the admin allowlist. Other users can sign in with their password,
   then connect the same Google email from the Account page (`POST /auth/google/link`).

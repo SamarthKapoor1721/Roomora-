@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api, apiErrorMessage, openPrivateFile } from '../../lib/api';
@@ -20,24 +20,27 @@ function stepReached(i: number, status: string): 'done' | 'current' | 'todo' {
   return reached[i] ? 'done' : 'todo';
 }
 
-const DOC_TYPES = ['ID_PROOF', 'ADDRESS_PROOF', 'INCOME_PROOF', 'EMPLOYMENT_LETTER', 'BANK_STATEMENT', 'PHOTO', 'OTHER'];
-const REQUIRED = ['ID_PROOF', 'ADDRESS_PROOF', 'INCOME_PROOF'];
 const MAX_PROOF_COUNT = 10;
 const REQUIRED_DETAILS = [
-  { type: 'ID_PROOF', label: 'Identity proof', detail: 'Passport, driving licence or government ID', number: '01' },
-  { type: 'ADDRESS_PROOF', label: 'Address proof', detail: 'Utility bill, bank statement or rental agreement', number: '02' },
-  { type: 'INCOME_PROOF', label: 'Income proof', detail: 'Payslip, tax return or proof of employment', number: '03' },
+  { type: 'ID_PROOF', label: 'Identity proof', detail: 'Passport, driving licence or government ID' },
+  { type: 'ADDRESS_PROOF', label: 'Address proof', detail: 'Utility bill, bank statement or rental agreement' },
+  { type: 'INCOME_PROOF', label: 'Income proof', detail: 'Payslip, tax return or proof of employment' },
+];
+const OPTIONAL_DETAILS = [
+  { type: 'OTHER', label: 'Other supporting document' },
+  { type: 'EMPLOYMENT_LETTER', label: 'Employment letter' },
+  { type: 'BANK_STATEMENT', label: 'Bank statement' },
+  { type: 'PHOTO', label: 'Photo' },
 ];
 type ApplicationDocument = { id: string; type: string; originalName: string; path: string; mimeType: string; verification: string; extractedData?: { reviewReason?: string } };
 
 export default function TenantApplicationDetail() {
   const { id } = useParams();
   const qc = useQueryClient();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
-  const [docType, setDocType] = useState('ID_PROOF');
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadProgress, setUploadProgress] = useState('');
+  const [addingOptional, setAddingOptional] = useState(false);
+  const [optionalType, setOptionalType] = useState('OTHER');
+  const [remainingFiles, setRemainingFiles] = useState<File[]>([]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['tenant', 'application', id],
@@ -46,39 +49,30 @@ export default function TenantApplicationDetail() {
     refetchInterval: (query) => query.state.data?.status === 'UNDER_AI_REVIEW' ? 5_000 : false,
   });
 
-  const proofCount = useMutation({
-    mutationFn: async (plannedProofCount: number) => (await api.patch(`/tenant/applications/${id}`, { plannedProofCount })).data,
-    onSuccess: async () => {
-      setSelectedFiles([]);
-      if (fileRef.current) fileRef.current.value = '';
-      await qc.invalidateQueries({ queryKey: ['tenant', 'application', id] });
-    },
-  });
+  const documents: ApplicationDocument[] = data?.documents ?? [];
+  const pdfs = documents.filter((doc) => doc.mimeType === 'application/pdf');
+  const missing = REQUIRED_DETAILS.filter(({ type }) => !pdfs.some((doc) => doc.type === type));
+
+  function uploadCapacity(type: string) {
+    const reserved = missing.filter((proof) => proof.type !== type).length;
+    return Math.max(0, MAX_PROOF_COUNT - documents.length - reserved);
+  }
+
   const upload = useMutation({
-    mutationFn: async () => {
-      if (!selectedFiles.length) throw new Error('Choose at least one PDF first');
-      const uploaded = data?.documents?.length ?? 0;
-      const limit = data?.plannedProofCount ?? Math.max(REQUIRED.length, (data?.documents ?? []).filter((doc: ApplicationDocument) => doc.mimeType === 'application/pdf').length);
-      if (uploaded + selectedFiles.length > limit) throw new Error(`You can add ${Math.max(0, limit - uploaded)} more files. Increase your proof count or select fewer files.`);
-      for (let index = 0; index < selectedFiles.length; index++) {
-        const file = selectedFiles[index];
-        setUploadProgress(`Uploading ${index + 1} of ${selectedFiles.length}…`);
+    mutationFn: async ({ type, files }: { type: string; files: File[] }) => {
+      setRemainingFiles([]);
+      const capacity = uploadCapacity(type);
+      if (files.length > capacity) throw new Error(`Choose up to ${capacity} ${capacity === 1 ? 'PDF' : 'PDFs'} for this upload. Space is reserved for missing required proofs.`);
+      setRemainingFiles(files);
+      for (const file of files) {
         const fd = new FormData();
         fd.append('file', file);
-        fd.append('type', docType);
+        fd.append('type', type);
         await api.post(`/tenant/applications/${id}/documents`, fd);
-        // Keep failed and unattempted files selected if a batch only partly uploads.
-        setSelectedFiles((current) => current.filter((item) => item !== file));
+        setRemainingFiles((current) => current.slice(1));
       }
     },
-    onSuccess: () => {
-      if (fileRef.current) fileRef.current.value = '';
-      setSelectedFiles([]);
-    },
-    onSettled: async () => {
-      setUploadProgress('');
-      await qc.invalidateQueries({ queryKey: ['tenant', 'application', id] });
-    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['tenant', 'application', id] }),
   });
   const removeDoc = useMutation({
     mutationFn: async (docId: string) => (await api.delete(`/tenant/applications/${id}/documents/${docId}`)).data,
@@ -98,19 +92,61 @@ export default function TenantApplicationDetail() {
   if (error) return <ErrorBanner message={apiErrorMessage(error)} />;
   if (!data) return null;
 
-  const provided: string[] = data.documents.filter((d: ApplicationDocument) => d.mimeType === 'application/pdf').map((d: ApplicationDocument) => d.type);
-  const missing = REQUIRED.filter((r) => !provided.includes(r));
   const canEdit = ['DOCS_PENDING', 'SUBMITTED'].includes(data.status);
+  const requiredComplete = REQUIRED_DETAILS.length - missing.length;
+  const canAddOptional = uploadCapacity(optionalType) > 0;
+  let fileLimitMessage = `${documents.length} of ${MAX_PROOF_COUNT} files used`;
+  if (documents.length + missing.length > MAX_PROOF_COUNT) {
+    fileLimitMessage = 'Remove extra files to make room for the required proofs.';
+  } else if (!canAddOptional && missing.length > 0) {
+    fileLimitMessage = 'Remaining spots are reserved for required proofs.';
+  }
   const elig = data.eligibility;
   const scored = ['Evidence-based criteria match', 'Property criteria match'].includes(elig?.scoreLabel);
   const docv = data.docVerification;
-  const documents: ApplicationDocument[] = data.documents;
-  const plannedCount = data.plannedProofCount ?? Math.max(REQUIRED.length, provided.length);
-  const remainingCount = Math.max(0, plannedCount - provided.length);
-  const documentChangesPending = upload.isPending || removeDoc.isPending || proofCount.isPending || submit.isPending;
+  const documentChangesPending = upload.isPending || removeDoc.isPending || submit.isPending || withdraw.isPending;
   const statusLabel = data.status.replaceAll('_', ' ').toLowerCase();
   const currentStep = STEPS.findIndex((_, i) => stepReached(i, data.status) === 'current');
   const progress = Math.round(((currentStep + 1) / STEPS.length) * 100);
+
+  function uploadControl(type: string, label: string, hasFiles = false) {
+    const uploading = upload.isPending && upload.variables?.type === type;
+    return (
+      <label className="inline-flex">
+        <input
+          type="file"
+          multiple
+          accept="application/pdf,.pdf"
+          className="peer sr-only"
+          aria-label={`Upload PDF files for ${label.toLowerCase()}`}
+          disabled={documentChangesPending || uploadCapacity(type) === 0}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = '';
+            if (files.length) upload.mutate({ type, files });
+          }}
+        />
+        <span className="inline-flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border border-[#cddfc7] bg-[#f7faf4] px-3 text-sm font-semibold text-[#365d3c] hover:bg-[#eaf3e6] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#4f8c3b] peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
+          <Icon name="arrowUpRight" size={16} />
+          <span role="status">{uploading ? 'Uploading…' : hasFiles ? 'Add PDF' : 'Upload PDF'}</span>
+        </span>
+      </label>
+    );
+  }
+
+  function uploadError(type: string) {
+    if (!upload.error || upload.variables?.type !== type) return null;
+    return (
+      <div className="mt-3">
+        <div role="alert"><ErrorBanner message={apiErrorMessage(upload.error)} /></div>
+        {remainingFiles.length > 0 && remainingFiles.length <= uploadCapacity(type) && (
+          <button type="button" className="btn-secondary btn-sm mt-2" disabled={documentChangesPending} onClick={() => upload.mutate({ type, files: remainingFiles })}>
+            Retry {remainingFiles.length === 1 ? 'upload' : `${remainingFiles.length} PDFs`}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1400px] pb-12">
@@ -141,12 +177,12 @@ export default function TenantApplicationDetail() {
           </div>
           <div className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm">
             <p className="text-[11px] font-bold uppercase tracking-[0.17em] text-[#c7ddbd]">{canEdit ? 'Your next step' : 'Application progress'}</p>
-            <p className="mt-3 font-display text-2xl font-semibold leading-tight">{canEdit ? (missing.length || remainingCount ? 'Complete your documents' : 'Ready for screening') : STEPS[currentStep]}</p>
+            <p className="mt-3 font-display text-2xl font-semibold leading-tight">{canEdit ? (missing.length ? 'Complete your documents' : 'Ready for screening') : STEPS[currentStep]}</p>
             <p className="mt-2 text-sm leading-relaxed text-white/70">
-              {canEdit ? (missing.length ? `${REQUIRED.length - missing.length} of ${REQUIRED.length} required proofs uploaded` : `${provided.length} of ${plannedCount} proofs uploaded.`) : `Step ${currentStep + 1} of ${STEPS.length} in your application`}
+              {canEdit ? `${requiredComplete} of ${REQUIRED_DETAILS.length} required proofs uploaded` : `Step ${currentStep + 1} of ${STEPS.length} in your application`}
             </p>
             <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-[#b8df8c] transition-all" style={{ width: `${canEdit ? Math.min(100, (provided.length / plannedCount) * 100) : progress}%` }} />
+              <div className="h-full rounded-full bg-[#b8df8c] transition-all" style={{ width: `${canEdit ? (requiredComplete / REQUIRED_DETAILS.length) * 100 : progress}%` }} />
             </div>
           </div>
         </div>
@@ -180,36 +216,59 @@ export default function TenantApplicationDetail() {
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6b8a69]">Step 02 / Documents</p>
-              <h2 id="documents-heading" className="mt-1 font-display text-[27px] font-semibold tracking-tight text-[#203d2c]">Your documents</h2>
-              <p className="mt-1 text-sm text-ink-500">Include identity, address and income proof. Add extra supporting PDFs when needed.</p>
+              <h2 id="documents-heading" className="mt-1 font-display text-3xl font-bold tracking-tight text-[#203d2c]">{canEdit ? 'Submit documents' : 'Your documents'}</h2>
+              <p className="mt-1 text-sm text-ink-500">Identity, address and income proof are required. Upload PDFs only.</p>
             </div>
-            <span className="rounded-full bg-[#eaf3e6] px-3 py-1.5 text-xs font-semibold text-[#376a3b]">{REQUIRED.length - missing.length} of {REQUIRED.length} complete</span>
+            <span className="rounded-full bg-[#eaf3e6] px-3 py-1.5 text-xs font-semibold text-[#376a3b]" role="status">{requiredComplete} of {REQUIRED_DETAILS.length} complete</span>
           </div>
 
           <div className="overflow-hidden rounded-[22px] border border-[#e0e8dc] bg-white shadow-[0_12px_34px_-26px_rgba(31,56,39,.5)]">
-            {REQUIRED_DETAILS.map(({ type, label, detail, number }) => {
-              const uploaded = documents.filter((d) => d.type === type && d.mimeType === 'application/pdf');
+            {REQUIRED_DETAILS.map(({ type, label, detail }) => {
+              const uploaded = pdfs.filter((doc) => doc.type === type);
               return (
-                <div key={type} className="flex flex-wrap items-center gap-3 border-b border-[#edf1eb] px-5 py-5 sm:flex-nowrap sm:gap-4 sm:px-6">
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${uploaded.length ? 'bg-[#e9f4e5] text-[#477d42]' : 'bg-[#f4f5f0] text-[#a0aa9a]'}`}>
-                    {uploaded.length ? <Icon name="check" size={20} /> : <Icon name="file" size={20} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-[#263c2e]">{label}</h3>
-                      <span className="text-xs text-[#a2ada0]">{number}</span>
+                <div key={type} className="border-b border-[#edf1eb] px-5 py-5 sm:px-6">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4">
+                    <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${uploaded.length ? 'bg-[#e9f4e5] text-[#477d42]' : 'bg-[#f4f5f0] text-[#81917e]'}`}>
+                      <Icon name={uploaded.length ? 'check' : 'file'} size={20} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 className="font-semibold text-[#263c2e]">{label}</h3>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${uploaded.length ? 'bg-[#e9f4e5] text-[#3e7948]' : 'bg-[#fff6e9] text-[#8a5c21]'}`}>
+                          {uploaded.length ? 'Uploaded' : 'Required'}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-words text-xs leading-relaxed text-ink-500">{uploaded.length ? uploaded.map((doc) => doc.originalName).join(', ') : detail}</p>
                     </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-ink-400">{uploaded.length ? uploaded.map((d) => d.originalName).join(', ') : detail}</p>
+                    {canEdit && <div className="col-start-2 sm:col-start-3">{uploadControl(type, label, uploaded.length > 0)}</div>}
                   </div>
-                  <span className={`ml-14 rounded-full px-3 py-1 text-xs font-semibold sm:ml-0 ${uploaded.length ? 'bg-[#e9f4e5] text-[#3e7948]' : 'bg-[#fff6e9] text-[#a8752e]'}`}>
-                    {uploaded.length ? 'Uploaded' : 'Needed'}
-                  </span>
+                  {canEdit && uploadError(type)}
                 </div>
               );
             })}
-            <div className="bg-[#f8faf6] px-5 py-3 text-xs text-ink-500 sm:px-6">
-              {missing.length ? `${missing.length} required ${missing.length === 1 ? 'proof type' : 'proof types'} still needed.` : canEdit && remainingCount > 0 ? `Required proof types complete. Add ${remainingCount} more ${remainingCount === 1 ? 'file' : 'files'} to reach your selected total.` : canEdit ? 'Your selected proofs are ready for screening.' : 'All required proof types have been uploaded.'}
-            </div>
+            {canEdit && (
+              <div className="bg-[#f8faf6] px-5 py-4 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button type="button" className="btn-secondary" aria-expanded={addingOptional} aria-controls="optional-document-upload" onClick={() => setAddingOptional((current) => !current)} disabled={documentChangesPending || (!canAddOptional && !addingOptional)}>
+                    <Icon name={addingOptional ? 'x' : 'plus'} size={18} />
+                    {addingOptional ? 'Close optional upload' : 'Add optional document'}
+                  </button>
+                  <p className="text-xs text-ink-500">{fileLimitMessage}</p>
+                </div>
+                <div id="optional-document-upload" hidden={!addingOptional}>
+                  <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-[#e0e8dc] bg-white p-4">
+                    <div className="min-w-0 grow basis-48">
+                      <label htmlFor="optional-document-type" className="block text-sm font-semibold text-[#263c2e]">Optional document type</label>
+                      <select id="optional-document-type" className="input mt-2 w-full" value={optionalType} disabled={documentChangesPending} onChange={(event) => setOptionalType(event.target.value)}>
+                        {OPTIONAL_DETAILS.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}
+                      </select>
+                    </div>
+                    {uploadControl(optionalType, 'optional document')}
+                  </div>
+                  {uploadError(optionalType)}
+                </div>
+              </div>
+            )}
           </div>
 
           {documents.length > 0 && (
@@ -242,48 +301,10 @@ export default function TenantApplicationDetail() {
 
         <aside className="lg:sticky lg:top-6">
           {canEdit && (
-            <div className="overflow-hidden rounded-[22px] border border-[#dce7d8] bg-white shadow-[0_12px_34px_-26px_rgba(31,56,39,.5)]">
-              <div className="border-b border-[#e9eee5] bg-[#f1f7ed] px-6 py-5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#4b7f45] shadow-sm"><Icon name="plus" size={20} /></span>
-                <h2 className="mt-4 font-display text-xl font-semibold text-[#203d2c]">Add your proofs</h2>
-                <p className="mt-1 text-sm leading-relaxed text-ink-500">Choose your total, then upload one or more PDFs for each proof type.</p>
-              </div>
-              <div className="space-y-4 p-6">
-                <div className="rounded-xl border border-[#dce7d8] bg-[#f7faf4] p-4">
-                  <label htmlFor="application-proof-count" className="block text-sm font-semibold text-[#365d3c]">How many proofs will you submit?</label>
-                  <select id="application-proof-count" className="input mt-2 w-full" value={plannedCount} disabled={documentChangesPending} onChange={(event) => proofCount.mutate(Number(event.target.value))} aria-describedby="proof-count-help">
-                    {Array.from({ length: MAX_PROOF_COUNT - REQUIRED.length + 1 }, (_, index) => index + REQUIRED.length).map((count) => <option key={count} value={count} disabled={count < documents.length}>{count} proof files</option>)}
-                    {plannedCount > MAX_PROOF_COUNT && <option value={plannedCount}>{plannedCount} existing proof files</option>}
-                  </select>
-                  <p id="proof-count-help" className="mt-2 text-xs leading-relaxed text-ink-500">Choose 3–10 files in total, including at least one identity, address and income proof. Multiple files may support the same proof type.</p>
-                  <p className="mt-3 text-sm font-semibold text-[#365d3c]" role="status">{provided.length} of {plannedCount} uploaded · {remainingCount} remaining</p>
-                  {proofCount.error && <div className="mt-2"><ErrorBanner message={apiErrorMessage(proofCount.error)} /></div>}
-                </div>
-                <label className="block text-xs font-semibold text-[#425747]" htmlFor="application-document-type">Document type</label>
-                <select id="application-document-type" className="input -mt-2 w-full" value={docType} disabled={documentChangesPending} onChange={(e) => setDocType(e.target.value)}>
-                  {DOC_TYPES.map((t) => <option key={t} value={t}>{t.replaceAll('_', ' ')}</option>)}
-                </select>
-                <label htmlFor="application-document-file" className="flex min-h-[116px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#a8c3a0] bg-[#fafcf8] px-4 py-4 text-center transition-colors hover:bg-[#f0f7eb]">
-                  <Icon name="file" size={23} className="mb-2 text-[#648c5d]" />
-                  <span className="max-w-full truncate text-sm font-semibold text-[#365d3c]">{selectedFiles.length ? `${selectedFiles.length} PDF ${selectedFiles.length === 1 ? 'file selected' : 'files selected'}` : 'Choose PDF files to upload'}</span>
-                  <span className="mt-1 text-xs text-ink-400">Select multiple PDFs of the proof type above</span>
-                </label>
-                <input id="application-document-file" ref={fileRef} type="file" multiple accept="application/pdf,.pdf" className="sr-only" disabled={documentChangesPending || remainingCount === 0} onChange={(e) => { setSelectedFiles(Array.from(e.target.files ?? [])); upload.reset(); }} />
-                {selectedFiles.length > 0 && <ul className="max-h-32 space-y-1 overflow-y-auto text-xs text-ink-600" aria-label="Selected PDF files">{selectedFiles.map((file, index) => <li key={`${file.name}-${index}`} className="break-all">{index + 1}. {file.name}</li>)}</ul>}
-                <button type="button" className="btn-primary w-full justify-center" onClick={() => upload.mutate()} disabled={documentChangesPending || !selectedFiles.length || remainingCount === 0}>
-                  {upload.isPending ? uploadProgress || 'Uploading…' : selectedFiles.length ? `Upload ${selectedFiles.length} ${selectedFiles.length === 1 ? 'proof' : 'proofs'}` : 'Upload proofs'} <Icon name="arrowUpRight" size={16} />
-                </button>
-                {upload.error && <ErrorBanner message={apiErrorMessage(upload.error)} />}
-              </div>
-            </div>
-          )}
-
-          {canEdit && (
-            <div className="mt-4 rounded-[22px] border border-[#e0e8dc] bg-white p-6">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#6b8a69]">When you’re ready</p>
-              <h3 className="mt-2 font-display text-lg font-semibold text-[#203d2c]">Send for screening</h3>
-              <p className="mt-1 text-sm leading-relaxed text-ink-500">Your application moves to review when your selected proof count is complete and all three required proof types are included.</p>
-              <button type="button" className="btn-primary mt-5 w-full justify-center" onClick={() => submit.mutate()} disabled={documentChangesPending || missing.length > 0 || remainingCount > 0} title={missing.length > 0 || remainingCount > 0 ? 'Upload your selected proofs and include all required proof types first' : ''}>
+            <div className="rounded-[22px] border border-[#e0e8dc] bg-white p-6">
+              <h3 className="font-display text-lg font-bold text-[#203d2c]">Send for screening</h3>
+              <p className="mt-1 text-sm leading-relaxed text-ink-500">Submit your application once all three required proofs are uploaded.</p>
+              <button type="button" className="btn-primary mt-5 w-full justify-center" onClick={() => submit.mutate()} disabled={documentChangesPending || missing.length > 0}>
                 <Icon name="sparkles" size={16} /> {submit.isPending ? 'Submitting…' : 'Submit for AI screening'}
               </button>
               {submit.error && <div className="mt-3"><ErrorBanner message={apiErrorMessage(submit.error)} /></div>}

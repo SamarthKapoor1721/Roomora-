@@ -1,7 +1,7 @@
 import { LocationFields } from '../../components/LocationFields';
 import DatePicker from '../../components/DatePicker';
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage, assetUrl } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -24,6 +24,7 @@ interface Room {
   capacity: number;
   roommatesLimit: number;
   spotsAvailable: number;
+  applicationSpotsAvailable?: number;
   amenities: string[];
   food: { foodEnabled: boolean; foodCharge: number };
   images: Img[];
@@ -35,9 +36,13 @@ function roomPhotos(r: Room): Img[] {
   return r.images.length > 0 ? r.images : r.property.images;
 }
 
+function availableSpots(room: Room) {
+  return room.applicationSpotsAvailable ?? room.spotsAvailable ?? 0;
+}
+
 export default function TenantBrowse() {
   const navigate = useNavigate();
-  const [applyFor, setApplyFor] = useState<Room | null>(null);
+  const [applyFor, setApplyFor] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState<string | null>(null);
   const [gallery, setGallery] = useState<{ title: string; images: Img[] } | null>(null);
   const [page, setPage] = useState(1);
@@ -50,6 +55,7 @@ export default function TenantBrowse() {
   const properties = Array.from(new Map((data?.data ?? []).map((room) => [room.property.id, room.property])).values());
   const property = properties.find((item) => item.id === selectedProperty);
   const visibleRooms = (data?.data ?? []).filter((room) => room.property.id === selectedProperty);
+  const applicationRoom = data?.data.find((room) => room.id === applyFor);
 
   return (
     <div>
@@ -133,8 +139,8 @@ export default function TenantBrowse() {
                   ))}
                 </div>
               )}
-              <button data-tour="apply-room" className="btn-primary mt-4 w-full" disabled={!r.applicationsOpen || r.spotsAvailable <= 0} onClick={() => setApplyFor(r)}>
-                {r.spotsAvailable <= 0 ? 'Room full' : !r.applicationsOpen ? 'Applications closed' : 'Apply for this room'}
+              <button data-tour="apply-room" className="btn-primary mt-4 w-full" disabled={!r.applicationsOpen || availableSpots(r) === 0} onClick={() => setApplyFor(r.id)}>
+                {availableSpots(r) === 0 ? 'No spots available' : !r.applicationsOpen ? 'Applications closed' : 'Apply for this room'}
               </button>
               </div>
             </div>
@@ -179,8 +185,8 @@ export default function TenantBrowse() {
         <button className="btn-secondary btn-sm" disabled={page >= data.meta.totalPages} onClick={() => { setSelectedProperty(null); setPage((p) => p + 1); }}>Next</button>
       </div>}
       {gallery && <PhotoViewer title={gallery.title} images={gallery.images} onClose={() => setGallery(null)} />}
-      {applyFor && (
-        <ApplyModal room={applyFor} onClose={() => setApplyFor(null)} onApplied={(id) => navigate(`/tenant/applications/${id}`)} />
+      {applicationRoom && (
+        <ApplyModal room={applicationRoom} onClose={() => setApplyFor(null)} onApplied={(id) => navigate(`/tenant/applications/${id}`)} />
       )}
     </div>
   );
@@ -209,6 +215,7 @@ function PhotoViewer({ title, images, onClose }: { title: string; images: Img[];
 
 export function ApplyModal({ room, onClose, onApplied, application }: { room: Room; onClose: () => void; onApplied: (id: string) => void; application?: any }) {
   const { user } = useAuth();
+  const qc = useQueryClient();
   const [f, setF] = useState({
     applicantName: application?.applicantName ?? user?.fullName ?? '',
     dateOfBirth: application?.dateOfBirth ?? '',
@@ -224,9 +231,13 @@ export function ApplyModal({ room, onClose, onApplied, application }: { room: Ro
     notes: application?.notes ?? '',
     foodOptIn: application?.foodOptIn ?? false,
   });
+  const remaining = availableSpots(room);
+  const minimum = f.hasFamilyMembers ? 2 : 1;
+  const validOccupants = f.occupants >= minimum && f.occupants <= remaining;
   const m = useMutation({
     mutationFn: async () => (await (application ? api.patch(`/tenant/applications/${application.id}`, f) : api.post('/tenant/applications', { roomId: room.id, ...f }))).data.data,
     onSuccess: (d) => onApplied(d.id),
+    onError: () => qc.invalidateQueries({ queryKey: application ? ['tenant', 'application', application.id] : ['tenant', 'browse'] }),
   });
 
   return (
@@ -235,7 +246,7 @@ export function ApplyModal({ room, onClose, onApplied, application }: { room: Ro
         className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white"
         onSubmit={(e) => {
           e.preventDefault();
-          m.mutate();
+          if (validOccupants && !m.isPending) m.mutate();
         }}
       >
         <div className="hairline flex items-start justify-between p-5">
@@ -315,12 +326,21 @@ export function ApplyModal({ room, onClose, onApplied, application }: { room: Ro
               />
             </Field>
           </div>
-          <Field label="Number of occupants" className="w-40">
-            <NumberInput value={f.occupants} onChange={(occupants) => setF({ ...f, occupants })} min={1} />
-          </Field>
+          <div>
+            <div className="max-w-64">
+              <label className="field-label" htmlFor="application-occupants">Number of occupants</label>
+              <select id="application-occupants" className="input" aria-describedby="occupants-availability" value={validOccupants ? f.occupants : ''} onChange={(event) => setF({ ...f, occupants: Number(event.target.value) })} disabled={remaining < minimum} required>
+                {!validOccupants && <option value="" disabled>Select occupant count</option>}
+                {Array.from({ length: Math.max(0, remaining - minimum + 1) }, (_, index) => index + minimum).map((count) => <option key={count} value={count}>{count}</option>)}
+              </select>
+            </div>
+            <p id="occupants-availability" className="mt-1 text-xs text-ink-500">
+              {remaining === 0 ? 'No spots remain in this room.' : `${remaining} ${remaining === 1 ? 'spot' : 'spots'} available, including you.`}
+            </p>
+          </div>
           <div className="rounded-lg border border-slate-200 p-3">
             <label className="flex items-start gap-2 text-sm text-ink-700">
-              <input type="checkbox" className="mt-0.5" checked={f.hasFamilyMembers} onChange={(e) => setF({ ...f, hasFamilyMembers: e.target.checked, familyDetails: e.target.checked ? f.familyDetails : '', occupants: e.target.checked ? Math.max(2, f.occupants) : f.occupants })} />
+              <input type="checkbox" className="mt-0.5" checked={f.hasFamilyMembers} disabled={remaining < 2 && !f.hasFamilyMembers} onChange={(e) => setF({ ...f, hasFamilyMembers: e.target.checked, familyDetails: e.target.checked ? f.familyDetails : '', occupants: e.target.checked ? Math.max(2, f.occupants) : Math.max(1, Math.min(remaining, f.occupants)) })} />
               <span>Will any family members or relatives live with you?</span>
             </label>
             {f.hasFamilyMembers && (
@@ -374,7 +394,7 @@ export function ApplyModal({ room, onClose, onApplied, application }: { room: Ro
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn-primary" disabled={m.isPending}>
+          <button className="btn-primary" disabled={m.isPending || !validOccupants}>
             {m.isPending ? 'Saving…' : application ? 'Save changes' : 'Submit application'}
           </button>
         </div>

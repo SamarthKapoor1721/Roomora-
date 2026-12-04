@@ -92,7 +92,7 @@ export default function Landing() {
   }, []);
 
   return (
-    <div ref={landingRef} className={`landing-page min-h-screen bg-[#f7f7f2] ${introActive ? 'roomora-intro-active' : ''}`}>
+    <div ref={landingRef} className={`landing-page relative min-h-screen bg-[#f7f7f2] ${introActive ? 'roomora-intro-active' : ''}`}>
       {introActive && (
         <div ref={introRef} className="roomora-intro" aria-hidden="true">
           <div className="roomora-intro-icons">
@@ -114,21 +114,20 @@ export default function Landing() {
           <span ref={introBrandRef} className="roomora-intro-wordmark font-wordmark font-bold tracking-tight text-white">Roomora</span>
         </div>
       )}
+      <header className="landing-header absolute inset-x-0 top-0 z-40">
+        <nav className="landing-nav flex h-16 items-center justify-between gap-2" aria-label="Main navigation">
+          <span ref={brandRef} style={{ visibility: introActive ? 'hidden' : 'visible' }} className="font-wordmark text-2xl font-bold tracking-tight text-white sm:text-3xl">Roomora</span>
+          <Link to="/register" className="btn-primary h-11 shrink-0 whitespace-nowrap px-3 max-[359px]:after:hidden sm:h-12 sm:px-7 sm:text-base">
+            Get started
+          </Link>
+          <Link to="/login" className="landing-sign-in btn fixed h-11 border border-[#89a591] bg-[#142c23] text-white shadow-md hover:bg-[#244437] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 sm:h-12 sm:text-base">
+            Sign in
+          </Link>
+        </nav>
+      </header>
+
       {/* ── Hero ───────────────────────────────────────────────────── */}
       <section className="relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-[#142c23]">
-        <header className="absolute inset-x-0 top-0 z-30">
-          <nav className="flex h-16 w-full items-center justify-between px-4 sm:px-6" aria-label="Main navigation">
-            <span ref={brandRef} style={{ visibility: introActive ? 'hidden' : 'visible' }} className="font-wordmark text-3xl font-bold tracking-tight text-white">Roomora</span>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Link to="/login" className="btn h-11 px-4 text-base text-white hover:bg-white/15 sm:h-12 sm:px-6">
-                Sign in
-              </Link>
-              <Link to="/register" className="btn-primary h-11 px-5 text-base sm:h-12 sm:px-7">
-                Get started
-              </Link>
-            </div>
-          </nav>
-        </header>
         <video
           ref={videoRef}
           className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover"

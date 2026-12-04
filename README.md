@@ -33,7 +33,7 @@ Optional food charges can be enabled per property or room. A tenant can opt in w
 
 ## Sign-in and access
 
-- Owners and tenants can create an account with email and password, or use Google sign-in when OAuth is configured. New Google users choose the owner or tenant role; existing users retain their assigned role.
+- Tenants and property owners sign up with Gmail and verify a six-digit email code. They can start with a password or use Google when OAuth is configured. Returning users who go through **Get started** see their existing account role after verification.
 - Google accounts without a password must create a backup password before entering their workspace. They can then sign in with Google or email/password. Existing Google accounts without a password see the same setup screen on their next visit.
 - A password account can connect a Google account with the same email from **Account → Google sign-in**. Passwords can be changed from **Account → Change password**.
 - Owners create staff accounts. A staff member sees only assigned work.
@@ -86,6 +86,8 @@ cp ai-service/.env.example ai-service/.env
 
 Set `DATABASE_URL` and replace the JWT example secrets in `backend/.env`. You can leave `NVIDIA_NIM_API_KEY` empty to use the rule-based AI fallback. Roomora includes its public Google OAuth web client ID in the app and API as a default; `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` can override it when using a different client. Add `http://localhost:5173` to the Google OAuth web client's authorized JavaScript origins. Set `SUPER_ADMIN_EMAILS` in the backend environment for admin access.
 
+Signup codes use `BREVO_API_KEY` and the verified `PASSWORD_RESET_FROM` sender. Set `SIGNUP_EMAIL_FROM` to use a separate verified sender. Run `npm run db:push` against the target database before serving the new signup flow so Prisma creates the verification collection and its indexes. [Brevo sender setup](https://developers.brevo.com/docs/send-a-transactional-email)
+
 Then run:
 
 ```bash
@@ -124,7 +126,7 @@ The templates are [backend/.env.example](backend/.env.example), [frontend/.env.e
 
 | Service | Key settings |
 | --- | --- |
-| API | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `GOOGLE_CLIENT_ID`, `SUPER_ADMIN_EMAILS`, `UPLOAD_DIR`, `AI_SERVICE_URL` or `AI_SERVICE_HOSTPORT` |
+| API | `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `GOOGLE_CLIENT_ID`, `SUPER_ADMIN_EMAILS`, `BREVO_API_KEY`, `PASSWORD_RESET_FROM` or `SIGNUP_EMAIL_FROM`, `UPLOAD_DIR`, `AI_SERVICE_URL` or `AI_SERVICE_HOSTPORT` |
 | Frontend | `VITE_API_ORIGIN` for hosted API access; optional `VITE_AI_SERVICE_ORIGIN` for the public AI wake URL; `VITE_GOOGLE_CLIENT_ID` for Google sign-in |
 | AI | Optional `NVIDIA_NIM_API_KEY`; model and timeout settings in its example environment file |
 

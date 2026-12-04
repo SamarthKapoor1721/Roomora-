@@ -3,7 +3,7 @@ import { ownerRoomOrThrow } from '../../lib/access';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { notify } from '../../lib/notify';
 import { prisma } from '../../lib/prisma';
-import { effectiveFood } from '../rooms/rooms.service';
+import { activeRoomOccupancy, effectiveFood, remainingApplicationSpots } from '../rooms/rooms.service';
 
 function roundMoney(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
@@ -87,7 +87,7 @@ export const assignmentsService = {
     return prisma.$transaction(async (tx) => {
       const app = await tx.application.findUnique({
         where: { id: input.applicationId },
-        include: { room: { include: { property: true } }, tenant: true },
+        include: { room: { include: { property: true, assignments: activeRoomOccupancy } }, tenant: true },
       });
       if (!app) throw notFound('Application not found');
       if (app.room.property.ownerId !== ownerId) throw forbidden('Not your application');
@@ -96,10 +96,8 @@ export const assignmentsService = {
       }
 
       const room = app.room;
-      const activeCount = await tx.roomAssignment.count({ where: { roomId: room.id, isActive: true } });
-      if (activeCount >= room.capacity) throw conflict('Room is at full capacity');
-      if (activeCount >= room.roommatesLimit) {
-        throw conflict(`Roommate limit reached (${room.roommatesLimit})`);
+      if (app.occupants > remainingApplicationSpots(room)) {
+        throw conflict('There are no longer enough spots in this room for the requested occupants');
       }
 
       const dupe = await tx.roomAssignment.findFirst({

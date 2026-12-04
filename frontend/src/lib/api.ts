@@ -93,7 +93,7 @@ let refreshing: Promise<string> | null = null;
 
 /** Endpoints that must never trigger the refresh-and-retry dance. */
 function isAuthRoute(url?: string) {
-  return !!url && /\/auth\/(login|google|register|refresh|logout)(?:\?|$)/.test(url);
+  return !!url && /\/auth\/(login|google|register(?:\/(?:google|resend|verify))?|refresh|logout)(?:\?|$)/.test(url);
 }
 
 api.interceptors.response.use(

@@ -221,6 +221,21 @@ model RefreshToken {
   @@index([userId])
 }
 
+model SignupVerification {
+  mailbox      String   @id @map("_id")
+  challengeId  String   @unique
+  email        String
+  fullName     String
+  role         Role
+  phone        String?
+  passwordHash String?
+  googleId     String?
+  codeHash     String
+  attempts     Int
+  expiresAt    DateTime
+  resendAfter  DateTime
+}
+
 model StaffProfile {
   id        String    @id @default(cuid()) @map("_id")
   userId    String    @unique

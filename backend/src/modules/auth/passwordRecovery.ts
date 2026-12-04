@@ -4,6 +4,7 @@ import { generateRefreshToken, hashPassword, hashToken } from '../../lib/auth';
 import { badRequest, AppError } from '../../lib/errors';
 import { asyncHandler, ok } from '../../lib/http';
 import { prisma } from '../../lib/prisma';
+import { emailSender, sendTransactionalEmail } from '../../lib/transactionalEmail';
 import { authLimiter } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import { registerSchema } from './auth.schema';
@@ -29,32 +30,21 @@ async function sendReset(email: string, config: { key: string; from: string; ori
 
   const link = new URL('/reset-password', config.origin);
   link.hash = new URLSearchParams({ token }).toString();
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': config.key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sender: { name: 'Roomora', email: config.from },
-      to: [{ email }],
-      subject: 'Reset your Roomora password',
-      textContent: `Reset your Roomora password using this link within 30 minutes:\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error('Password reset email provider rejected the request');
+  await sendTransactionalEmail(config, email, 'Reset your Roomora password',
+    `Reset your Roomora password using this link within 30 minutes:\n\n${link}\n\nIf you did not request this, you can ignore this email.`);
 }
 
 export const passwordRecoveryRoutes = Router();
 
 passwordRecoveryRoutes.post('/forgot-password', authLimiter, validate({ body: requestSchema }), asyncHandler(async (req, res) => {
-  const key = process.env.BREVO_API_KEY?.trim();
-  const sender = z.string().email().safeParse(process.env.PASSWORD_RESET_FROM?.trim());
+  const sender = emailSender(process.env.PASSWORD_RESET_FROM);
   const origin = URL.canParse(process.env.PASSWORD_RESET_ORIGIN ?? '') ? new URL(process.env.PASSWORD_RESET_ORIGIN!) : null;
-  if (!key || !sender.success || !origin || !(origin.protocol === 'https:' || (origin.protocol === 'http:' && origin.hostname === 'localhost'))) {
+  if (!sender || !origin || !(origin.protocol === 'https:' || (origin.protocol === 'http:' && origin.hostname === 'localhost'))) {
     throw new AppError(503, 'SERVICE_UNAVAILABLE', 'Password reset email is currently unavailable. Contact support for help.');
   }
 
   // Return the same response without waiting for account lookup or email delivery.
-  void sendReset(req.body.email, { key, from: sender.data, origin }).catch(() => {
+  void sendReset(req.body.email, { ...sender, origin }).catch(() => {
     console.error('[password recovery] Could not prepare or deliver reset email');
   });
   ok(res, { success: true }, 202);

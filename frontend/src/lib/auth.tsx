@@ -2,6 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AUTH_TIMEOUT_MS, api, tokenStore, warmAi } from './api';
 
 export type Role = 'SUPER_ADMIN' | 'OWNER' | 'TENANT' | 'STAFF';
+type SignupRole = Extract<Role, 'OWNER' | 'TENANT'>;
+type SignupDetails = { email: string; password: string; fullName: string; role: SignupRole };
+export type SignupChallenge = { challengeId: string; email: string; resendAfter: string };
+export const accountRoleLabels: Record<Role, string> = {
+  TENANT: 'Tenant', OWNER: 'Property owner', STAFF: 'Staff', SUPER_ADMIN: 'Super admin',
+};
 
 export interface User {
   id: string;
@@ -18,8 +24,11 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  googleLogin: (credential: string, role?: 'OWNER' | 'TENANT') => Promise<User>;
-  register: (input: { email: string; password: string; fullName: string; role: 'OWNER' | 'TENANT' }) => Promise<User>;
+  googleLogin: (credential: string) => Promise<User>;
+  register: (input: SignupDetails) => Promise<SignupChallenge>;
+  registerGoogle: (credential: string, role: SignupRole) => Promise<SignupChallenge>;
+  resendSignup: (challengeId: string) => Promise<SignupChallenge>;
+  confirmSignup: (challengeId: string, code: string) => Promise<User>;
   logout: () => Promise<void>;
   setPassword: (password: string) => Promise<User>;
   updateProfile: (fullName: string) => Promise<void>;
@@ -66,8 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return u as User;
   }, []);
 
-  const googleLogin = useCallback(async (credential: string, role: 'OWNER' | 'TENANT' = 'TENANT') => {
-    const res = await api.post('/auth/google', { credential, role }, { timeout: AUTH_TIMEOUT_MS });
+  const googleLogin = useCallback(async (credential: string) => {
+    const res = await api.post('/auth/google', { credential }, { timeout: AUTH_TIMEOUT_MS });
     const { accessToken, refreshToken, user: u } = res.data.data;
     tokenStore.set(accessToken, refreshToken);
     setUser(u);
@@ -75,17 +84,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return u as User;
   }, []);
 
-  const register = useCallback(
-    async (input: { email: string; password: string; fullName: string; role: 'OWNER' | 'TENANT' }) => {
-      const res = await api.post('/auth/register', input, { timeout: AUTH_TIMEOUT_MS });
-      const { accessToken, refreshToken, user: u } = res.data.data;
-      tokenStore.set(accessToken, refreshToken);
-      setUser(u);
-      warmAi();
-      return u as User;
-    },
-    [],
-  );
+  const register = useCallback(async (input: SignupDetails): Promise<SignupChallenge> =>
+    (await api.post('/auth/register', input, { timeout: AUTH_TIMEOUT_MS })).data.data, []);
+
+  const registerGoogle = useCallback(async (credential: string, role: SignupRole): Promise<SignupChallenge> =>
+    (await api.post('/auth/register/google', { credential, role }, { timeout: AUTH_TIMEOUT_MS })).data.data, []);
+
+  const resendSignup = useCallback(async (challengeId: string): Promise<SignupChallenge> =>
+    (await api.post('/auth/register/resend', { challengeId }, { timeout: AUTH_TIMEOUT_MS })).data.data, []);
+
+  const confirmSignup = useCallback(async (challengeId: string, code: string) => {
+    const res = await api.post('/auth/register/verify', { challengeId, code }, { timeout: AUTH_TIMEOUT_MS });
+    const { accessToken, refreshToken, user: u } = res.data.data;
+    tokenStore.set(accessToken, refreshToken);
+    setUser(u);
+    warmAi();
+    return u as User;
+  }, []);
 
   const setPassword = useCallback(async (password: string) => {
     const res = await api.post('/auth/set-password', { password }, { timeout: AUTH_TIMEOUT_MS });
@@ -109,8 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, googleLogin, register, logout, setPassword, updateProfile }),
-    [user, loading, login, googleLogin, register, logout, setPassword, updateProfile],
+    () => ({ user, loading, login, googleLogin, register, registerGoogle, resendSignup, confirmSignup, logout, setPassword, updateProfile }),
+    [user, loading, login, googleLogin, register, registerGoogle, resendSignup, confirmSignup, logout, setPassword, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

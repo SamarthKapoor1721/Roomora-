@@ -11,8 +11,20 @@ function meta(req: Request) {
 
 export const authController = {
   register: asyncHandler(async (req: Request, res: Response) => {
+    ok(res, await authService.register(req.body), 202);
+  }),
+
+  registerGoogle: asyncHandler(async (req: Request, res: Response) => {
+    ok(res, await authService.registerGoogle(req.body), 202);
+  }),
+
+  resendSignup: asyncHandler(async (req: Request, res: Response) => {
+    ok(res, await authService.resendSignup(req.body.challengeId), 202);
+  }),
+
+  confirmSignup: asyncHandler(async (req: Request, res: Response) => {
     void aiClient.warmup();
-    const result = await authService.register(req.body, meta(req));
+    const result = await authService.confirmSignup(req.body.challengeId, req.body.code, meta(req));
     await audit({ actorId: result.user.id, action: 'auth.register', entityType: 'User', entityId: result.user.id, req });
     ok(res, result, 201);
   }),

@@ -8,6 +8,8 @@
 .register-card { margin: 26px auto 18px; padding: 32px clamp(24px, 3vw, 42px); }
 .register-card .login-card-wordmark { margin-bottom: 18px; }
 .register-card h2 { font-size: clamp(32px, 3vw, 42px); }
+.register-card .login-subtitle { display: block; color: #526957; line-height: 1.5; }
+.register-card .register-actions { flex-wrap: wrap; gap: 10px 16px; }
 .register-card .login-role-section { margin-top: 24px; }
 .register-card .login-google { margin-top: 20px; }
 .register-card .login-divider { margin: 20px 0; }

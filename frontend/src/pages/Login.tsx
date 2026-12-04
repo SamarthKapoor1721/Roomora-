@@ -11,7 +11,7 @@ import './Login.css';
 export default function Login() {
   const { user, login, googleLogin } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const selectedRole = searchParams.get('role') === 'OWNER' ? 'OWNER' : 'TENANT';
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -29,11 +29,6 @@ export default function Login() {
     const timer = window.setTimeout(() => setSlowConnection(true), 8_000);
     return () => window.clearTimeout(timer);
   }, [busy]);
-
-  const chooseRole = (role: 'TENANT' | 'OWNER') => {
-    setSearchParams({ role });
-    setError('');
-  };
 
   if (user) return <Navigate to={`/${user.role.toLowerCase()}`} replace />;
 
@@ -55,7 +50,7 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      const signedIn = await googleLogin(credential, selectedRole);
+      const signedIn = await googleLogin(credential);
       navigate(`/${signedIn.role.toLowerCase()}`);
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -91,27 +86,14 @@ export default function Login() {
             <p className="login-subtitle">Sign in to your Roomora account.</p>
           </div>
 
-          <div className="login-role-section">
-            <p className="login-role-label">For new Google accounts</p>
-            <div className="login-role-options" role="group" aria-label="Choose account type">
-              <button type="button" className={`login-role-option ${selectedRole === 'TENANT' ? 'is-selected' : ''}`} aria-pressed={selectedRole === 'TENANT'} onClick={() => chooseRole('TENANT')} disabled={busy}>
-                <Icon name="home" size={18} /><span>Tenant</span>
-              </button>
-              <button type="button" className={`login-role-option ${selectedRole === 'OWNER' ? 'is-selected' : ''}`} aria-pressed={selectedRole === 'OWNER'} onClick={() => chooseRole('OWNER')} disabled={busy}>
-                <Icon name="building" size={18} /><span>Property owner</span>
-              </button>
-            </div>
-            <p className="login-role-hint">Choose a role only if you’re new to Roomora and continuing with Google.</p>
-          </div>
-
           {error && <div className="login-error"><ErrorBanner message={error} /></div>}
           {slowConnection && <p className="login-connection-note" role="status">Still connecting to the server. Your sign-in is in progress.</p>}
           <div className="login-google"><GoogleSignIn onCredential={signInWithGoogle} disabled={busy} /></div>
           <div className="login-divider"><span />or sign in with a password<span /></div>
 
           <form onSubmit={submit} className="login-form">
-            <label className="login-label" htmlFor="login-email">Email, staff phone or worker ID</label>
-            <input id="login-email" className="login-input" type="text" autoComplete="username" placeholder="Email, phone or worker ID" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
+            <label className="login-label" htmlFor="login-email">Gmail or staff credentials</label>
+            <input id="login-email" className="login-input" type="text" autoComplete="username" placeholder="Gmail, staff email, phone or worker ID" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
             <div className="login-password-label flex items-center justify-between gap-3">
               <label className="login-label" htmlFor="login-password">Password</label>
               <Link className="login-forgot-link" to="/forgot-password">Forgot password?</Link>
